@@ -1,0 +1,39 @@
+# ---------- 构建输出 ----------
+[Bb]in/
+[Oo]bj/
+*.exe
+*.pdb
+*.dll
+*.cache
+*.ilk
+*.exp
+*.lib
+
+# ---------- Visual Studio ----------
+.vs/
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+*.VC.db
+*.VC.VC.opendb
+
+# ---------- NuGet ----------
+packages/
+*.nupkg
+
+# ---------- MVP 运行时缓存与数据 ----------
+MVP_temp/
+Data/
+*.job.bak
+
+# ---------- 旧 job 样本 / SDK 示例工程（体积大，不入库）----------
+jobs/
+
+# ---------- 日志与临时文件 ----------
+*.log
+Log*.log
+*.tmp
+*.bak
+Thumbs.db
+desktop.ini
