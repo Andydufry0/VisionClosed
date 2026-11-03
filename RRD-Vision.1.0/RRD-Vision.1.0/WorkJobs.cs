@@ -78,6 +78,92 @@ namespace RRD_Vision._1._0
             outputTool_2.Input.InputValueByStr = str_1;
         }
 
+        /// <summary>
+        /// 写「指定输出」节点（OutputValue，String 模式）的值：StandardX / StandardY。
+        /// 「判断半径」「采样数量」在 job 里是 Int 模式，走 SetOutputIntValue，写错属性不会报错、值也进不去。
+        /// </summary>
+        public void SetOutputValue(string nodeName, string value)
+        {
+            var tool = GetOutputTool(nodeName);
+            if (tool == null) return;
+
+            try
+            {
+                tool.Input.InputValueByStr = value;
+            }
+            catch (Exception ex)
+            {
+                Sharedvar.SendSignal("WorkThread", "Error", "设置「" + nodeName + "」失败：" + ex.Message);
+            }
+        }
+
+        /// <summary>写 Int 模式的「指定输出」节点：判断半径 / 采样数量</summary>
+        public void SetOutputIntValue(string nodeName, int value)
+        {
+            var tool = GetOutputTool(nodeName);
+            if (tool == null) return;
+
+            try
+            {
+                tool.Input.InputValueByInt = value;
+            }
+            catch (Exception ex)
+            {
+                Sharedvar.SendSignal("WorkThread", "Error", "设置「" + nodeName + "」失败：" + ex.Message);
+            }
+        }
+
+        /// <summary>读 String 模式节点的当前值，启动时用它把 job 里的真实值填到设置页</summary>
+        public string GetOutputValue(string nodeName)
+        {
+            var tool = GetOutputTool(nodeName);
+            if (tool == null) return null;
+
+            try
+            {
+                return tool.Input.InputValueByStr;
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        /// <summary>读 Int 模式节点的当前值；节点模式不是 Int 时返回 null，界面保留原值不覆盖</summary>
+        public string GetOutputIntValue(string nodeName)
+        {
+            var tool = GetOutputTool(nodeName);
+            if (tool == null) return null;
+
+            try
+            {
+                return tool.Input.InputValueByInt.ToString();
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        /// <summary>按节点名取「指定输出」算子，取不到就报一次错、返回 null</summary>
+        private OutputValueTool GetOutputTool(string nodeName)
+        {
+            if (project == null) return null;
+
+            try
+            {
+                var tool = MvpProject.Project["主流程1." + nodeName].As<OutputValueTool>();
+                if (tool == null)
+                    Sharedvar.SendSignal("WorkThread", "Error", "job 里没有「" + nodeName + "」输出值节点");
+                return tool;
+            }
+            catch (Exception ex)
+            {
+                Sharedvar.SendSignal("WorkThread", "Error", "找不到「" + nodeName + "」：" + ex.Message);
+                return null;
+            }
+        }
+
         private void OnStopedComplated(object sender)
         {
             Sharedvar.SendSignal("WorkThread", "Stop");

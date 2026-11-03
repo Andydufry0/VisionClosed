@@ -108,7 +108,10 @@ namespace RRD_Vision._1._0
         public static void InitForm(Form form)
         {
             var workArea = Screen.PrimaryScreen.WorkingArea;
-            form.Size = new Size(workArea.Width * 2 / 3, workArea.Height * 2 / 3);
+            //最大化/最小化状态下不能改 Size：Form 会把新尺寸当成「还原尺寸」一并改掉，
+            //WindowState 标记和窗口实际状态就不同步了——点标题栏最大化会先还原一次。
+            if (form.WindowState == FormWindowState.Normal)
+                form.Size = new Size(workArea.Width * 2 / 3, workArea.Height * 2 / 3);
             form.StartPosition = FormStartPosition.CenterScreen;
         }
         public static int SaveParams(string key, string value, string jobName = null)
