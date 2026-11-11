@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <!-- net8 给新机；net48 给 Win7 SP1 老机（运行时 4.8），发布时用 -f 指定 -->
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <RootNamespace>VisionClosed</RootNamespace>
+    <AssemblyName>VisionClosed</AssemblyName>
+    <LangVersion>latest</LangVersion>
+    <Platforms>AnyCPU;x64</Platforms>
+    <!-- CommTool 是 x64 的库，宿主跟它保持一致，免得加载时位数不对 -->
+    <PlatformTarget>x64</PlatformTarget>
+    <ApplicationHighDpiMode>SystemAware</ApplicationHighDpiMode>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- 通讯库用项目内本地副本，不依赖 ..\CommTool 源码；Debug/Release 都走同一份 -->
+    <Reference Include="CommTool"><HintPath>libs\CommTool.dll</HintPath><Private>true</Private></Reference>
+    <Reference Include="FluentModbus"><HintPath>libs\FluentModbus.dll</HintPath><Private>true</Private></Reference>
+    <Reference Include="HslCommunication"><HintPath>libs\HslCommunication.dll</HintPath><Private>true</Private></Reference>
+    <Reference Include="Microsoft.Extensions.Logging.Abstractions"><HintPath>libs\Microsoft.Extensions.Logging.Abstractions.dll</HintPath><Private>true</Private></Reference>
+    <Reference Include="MQTTnet"><HintPath>libs\MQTTnet.dll</HintPath><Private>true</Private></Reference>
+    <Reference Include="Newtonsoft.Json"><HintPath>libs\Newtonsoft.Json.dll</HintPath><Private>true</Private></Reference>
+    <Reference Include="Sharp7"><HintPath>libs\Sharp7.dll</HintPath><Private>true</Private></Reference>
+    <Reference Include="System.IO.Ports"><HintPath>libs\System.IO.Ports.dll</HintPath><Private>true</Private></Reference>
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,886 @@
+using System;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+
+namespace VisionClosed
+{
+    /// <summary>
+    /// OffsetChart 的其余五种画法。数据都在 OffsetData 里，这里只负责画。
+    /// 趋势/柱状用直角坐标系（横轴 = 帧序，右新左旧），极坐标/热力用正方形绘图区。
+    /// Compact（小预览图）时所有文字都省掉，只看形状。
+    /// </summary>
+    public partial class OffsetChart
+    {
+        private int Count { get { return _data == null ? 0 : _data.Count; } }
+        private int Frame { get { return _data == null ? 0 : _data.Frame; } }
+
+        // ───────────── CPK ─────────────
+
+        /// <summary>
+        /// CPK：偏移距离的直方图 + 正态拟合曲线 + 规格线。
+        /// 偏移距离是单边规格（LSL=0，USL=判定半径），Cpk = (USL − Mean) / 3σ，
+        /// 与雨进 CPK 模板里单边尺寸（SPC-C）的算法一致，目标 1.33。
+        /// </summary>
+        private void DrawCpkMode(Graphics g)
+        {
+            Rectangle r = MakeCartRect();
+            if (r.IsEmpty) return;
+
+            int n = Count;
+
+            //统计全部缓存样本的偏移距离：均值、样本标准差、最大值
+            double mean = 0, sd = 0, maxR = 0;
+            if (n > 0)
+            {
+                double sum = 0, sum2 = 0;
+                for (int i = 0; i < n; i++)
+                {
+                    int k = _data.RingOf(i);
+                    double dx = _data.Xs[k], dy = _data.Ys[k];
+                    double d = Math.Sqrt(dx * dx + dy * dy);
+                    sum += d;
+                    sum2 += d * d;
+                    if (d > maxR) maxR = d;
+                }
+                mean = sum / n;
+                double variance = sum2 / n - mean * mean;
+                if (n > 1 && variance > 1e-12)
+                    sd = Math.Sqrt(variance * n / (n - 1));   //除 n-1 修偏成样本标准差
+            }
+
+            double usl = _tol;
+            double hi = Math.Max(maxR, usl) * 1.08 + 1e-9;    //横轴上限，规格线和最高柱都要放得下
+            double binW = hi / CpkBins;
+
+            //先统计直方图：网格、柱子、正态曲线、Y 轴刻度全共用这一套比例
+            int maxCnt = 1;
+            Array.Clear(_cpkHist, 0, _cpkHist.Length);
+            for (int i = 0; i < n; i++)
+            {
+                int k = _data.RingOf(i);
+                double d = Math.Sqrt(_data.Xs[k] * _data.Xs[k] + _data.Ys[k] * _data.Ys[k]);
+                int b = (int)(d / binW);
+                if (b >= CpkBins) b = CpkBins - 1;
+                _cpkHist[b]++;
+            }
+            for (int b = 0; b < CpkBins; b++)
+                if (_cpkHist[b] > maxCnt) maxCnt = _cpkHist[b];
+
+            //柱高上限 80%，给正态曲线留视觉空间；曲线与柱共用同一比例才对得上
+            double hScale = r.Height * 0.8 / maxCnt;
+
+            //X 轴刻度。hi 不是整数，PickNiceStep 会退化成只剩 0 和 hi 两个标签，
+            //这里按 1/2/5×10ⁿ 挑步长，保证能铺开一整排距离数值
+            double xStep = PickCpkStep(hi, r.Width);
+
+            //Y 轴是频数不是距离：通用背景的网格/刻度全关，按本图的距离、频数刻度自己画
+            DrawCartBg(g, r, hi, false, false, false);
+            DrawCpkGrid(g, r, hi, xStep, maxCnt, hScale);
+
+            //规格线（先画线柱子才好判断谁超出）
+            float uslX = (float)(r.Left + usl / hi * r.Width);
+
+            if (n > 0)
+            {
+                g.SmoothingMode = SmoothingMode.None;
+                g.PixelOffsetMode = PixelOffsetMode.Half;
+                for (int b = 0; b < CpkBins; b++)
+                {
+                    if (_cpkHist[b] == 0) continue;
+                    float x0 = (float)(r.Left + b * binW / hi * r.Width);
+                    float x1 = (float)(r.Left + (b + 1) * binW / hi * r.Width);
+                    float w = x1 - x0;
+                    if (w < 1) w = 1;
+                    // 柱子之间留 2 像素间隙
+                    float gap = 2F;
+                    float barW = w - gap;
+                    if (barW < 1) barW = 1;
+                    int h = (int)Math.Round(_cpkHist[b] * hScale);
+                    if (h < 1) h = 1;
+                    //整格落在规格线外算超差，红色
+                    bool over = x0 >= uslX - 0.5F;
+                    g.FillRectangle(over ? CpkNgBrush : CpkOkBrush, x0 + gap / 2, r.Bottom - h, barW, h);
+                }
+
+                //正态拟合曲线（按直方图计数尺度）
+                if (sd > 0)
+                {
+                    g.SmoothingMode = SmoothingMode.AntiAlias;
+                    float prevX = 0, prevY = 0;
+                    bool has = false;
+                    for (int px = 0; px <= r.Width; px += 2)
+                    {
+                        double v = px / (double)r.Width * hi;
+                        double t = (v - mean) / sd;
+                        double cnt = Math.Exp(-t * t * 0.5) / (sd * Math.Sqrt(2 * Math.PI)) * binW * n;
+                        float y = r.Bottom - (float)(cnt * hScale);
+                        if (has) g.DrawLine(AvgPen, prevX, prevY, r.Left + px, y);
+                        prevX = r.Left + px;
+                        prevY = y;
+                        has = true;
+                    }
+                    g.SmoothingMode = SmoothingMode.None;
+                }
+            }
+
+            if (usl < hi)
+            {
+                g.SmoothingMode = SmoothingMode.None;
+                g.DrawLine(UslPen, uslX, r.Top, uslX, r.Bottom);
+                if (!_compact)
+                {
+                    _sb.Length = 0;
+                    _sb.Append("USL ").Append(usl.ToString("0.#"));
+                    g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
+                    g.DrawString(_sb.ToString(), HintFont, NgBrush[0], uslX + 4, r.Top + 3);
+                }
+            }
+
+            DrawBorderRect(g, r);
+            if (_compact) return;
+
+            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
+            DrawCpkYTicks(g, r, maxCnt, hScale);
+            //顶部空白留给大图的图表简介，Y 轴含义已写在简介和底部统计里
+
+            //X 轴刻度（偏移距离值），放在绘图区内部底部
+            for (int i = 0; i * xStep <= hi + 1e-9; i++)
+            {
+                double v = i * xStep;
+                float x = (float)(r.Left + v / hi * r.Width);
+                if (x < r.Left - 1 || x > r.Right + 1) continue;
+                _sb.Length = 0;
+                _sb.Append(v.ToString("0.#"));
+                g.DrawString(_sb.ToString(), TickFont, TickBrush,
+                             new RectangleF(x - 22, r.Bottom - 18, 44, 16), TickCenter);
+            }
+
+            if (n > 1 && sd > 0)
+            {
+                double cpk = (usl - mean) / (3 * sd);
+                bool pass = cpk >= 1.33;
+                _sb.Length = 0;
+                _sb.Append("n=").Append(n)
+                   .Append("  Mean=").Append(mean.ToString("0.00"))
+                   .Append("  σ=").Append(sd.ToString("0.00"))
+                   .Append("  Cpk=").Append(cpk.ToString("0.00"))
+                   .Append(pass ? "  ✓" : "  ✗(<1.33)");
+                g.DrawString(_sb.ToString(), HintFont, pass ? OkBrush[0] : NgBrush[0],
+                             new RectangleF(r.Left, r.Bottom + 3, r.Width, 18), TickLeft);
+            }
+            else
+            {
+                _sb.Length = 0;
+                _sb.Append("偏移距离 CPK · 样本 ").Append(n).Append(n < 2 ? "（不足）" : string.Empty);
+                DrawHintBottom(g, r, _sb.ToString());
+            }
+        }
+
+        /// <summary>CPK 网格：竖线落在 X 刻度上，横线落在频数刻度上，画在柱子底下</summary>
+        private void DrawCpkGrid(Graphics g, Rectangle r, double hi, double xStep, int maxCnt, double hScale)
+        {
+            g.SmoothingMode = SmoothingMode.None;
+            //每隔一个 X 刻度画一条，避免网格太密
+            for (int i = 2; i * xStep <= hi + 1e-9; i += 2)
+            {
+                float x = (float)(r.Left + i * xStep / hi * r.Width);
+                if (x >= r.Right) break;
+                g.DrawLine(GridPen, x, r.Top, x, r.Bottom);
+            }
+
+            int step = (int)Math.Ceiling(maxCnt / 4.0);
+            if (step < 1) step = 1;
+            for (int c = step; c <= maxCnt; c += step)
+            {
+                float y = r.Bottom - (float)(c * hScale);
+                if (y < r.Top) break;
+                g.DrawLine(GridPen, r.Left, y, r.Right, y);
+            }
+        }
+
+        /// <summary>CPK 的 Y 轴是样本频数，按柱高同一比例标 1…maxCnt，放绘图区外侧</summary>
+        private void DrawCpkYTicks(Graphics g, Rectangle r, int maxCnt, double hScale)
+        {
+            if (_compact || maxCnt < 1 || !(hScale > 0)) return;
+            g.SmoothingMode = SmoothingMode.None;
+            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
+
+            int step = (int)Math.Ceiling(maxCnt / 4.0);
+            if (step < 1) step = 1;
+            //不画 0：原点已经有 X 轴的 0，两个 0 挤在左下角会看成「00」
+            for (int c = step; c <= maxCnt; c += step)
+            {
+                float y = r.Bottom - (float)(c * hScale);
+                if (y < r.Top) break;
+                _sb.Length = 0;
+                _sb.Append(c);
+                g.DrawString(_sb.ToString(), TickFont, TickBrush,
+                             new RectangleF(r.Left - 48, y - 8, 44, 16), TickRight);
+            }
+        }
+
+        /// <summary>CPK 横轴刻度步长：挑最小的 1/2/5×10ⁿ，使每格约 60 像素</summary>
+        private static double PickCpkStep(double range, int pixels)
+        {
+            double want = range * 60.0 / Math.Max(pixels, 1);
+            if (!(want > 1e-6)) want = 1e-6;
+            double p = Math.Pow(10, Math.Floor(Math.Log10(want)));
+            double[] m = { 1, 2, 5, 10 };
+            for (int i = 0; i < m.Length; i++)
+                if (m[i] * p >= want) return m[i] * p;
+            return 10 * p;
+        }
+
+        // ───────────── 距离趋势 ─────────────
+
+        private void DrawTrendRMode(Graphics g)
+        {
+            Rectangle r = MakeCartRect();
+            if (r.IsEmpty) return;
+
+            int n = Count < TrendShown ? Count : TrendShown;
+
+            DrawCartBg(g, r, _range, false, true);
+
+            //容差线和填充
+            int ty = (int)Math.Round(ValueToY0(r, _tol, _range));
+            if (ty >= r.Top && ty <= r.Bottom)
+            {
+                g.SmoothingMode = SmoothingMode.None;
+                // 填充容差范围（从容差线到底部）
+                g.FillRectangle(TolBandBrush, r.Left, ty, r.Width, r.Bottom - ty);
+                // 画容差线
+                g.DrawLine(TolPen, r.Left, ty, r.Right, ty);
+                if (!_compact)
+                {
+                    _sb.Length = 0;
+                    _sb.Append("半径 ").Append(_tol.ToString("0.#"));
+                    g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
+                    g.DrawString(_sb.ToString(), HintFont, TolTextBrush, r.Left + 6, ty - 16);
+                }
+            }
+
+            if (n > 0)
+            {
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                float px = 0, py = 0;
+                bool hasPrev = false;
+                bool prevOk = true;
+                double lastD = 0;
+
+                for (int i = 0; i < n; i++)
+                {
+                    int k = _data.RingOf(n - 1 - i);
+                    double dx = _data.Xs[k], dy = _data.Ys[k];
+                    double d = Math.Sqrt(dx * dx + dy * dy);
+                    bool ok = d <= _tol;
+
+                    float x = SeqToX(r, i, n);
+                    float y = (float)ValueToY0(r, d > _range ? _range : d, _range);
+
+                    if (hasPrev) g.DrawLine(prevOk && ok ? OkLinePen : NgLinePen, px, py, x, y);
+                    px = x; py = y; prevOk = ok; lastD = d; hasPrev = true;
+                }
+
+                g.FillEllipse(prevOk ? OkBrush[0] : NgBrush[0], px - 3.5F, py - 3.5F, 7F, 7F);
+
+                if (!_compact)
+                {
+                    _sb.Length = 0;
+                    _sb.Append(lastD.ToString("0.00"));
+                    float tx = px - 42;
+                    if (tx > r.Right - 44) tx = r.Right - 44;
+                    if (tx < r.Left) tx = r.Left;
+                    g.DrawString(_sb.ToString(), TickFont, prevOk ? OkBrush[0] : NgBrush[0], tx, py - 18);
+                }
+
+                g.SmoothingMode = SmoothingMode.None;
+            }
+
+            DrawBorderRect(g, r);
+            if (_compact) return;
+
+            DrawSeqXTicks(g, r, n);
+            _sb.Length = 0;
+            _sb.Append("偏移距离 · 最近 ").Append(n).Append(" 帧");
+            DrawHintBottom(g, r, _sb.ToString());
+        }
+
+        // ───────────── 分量柱状 ─────────────
+
+        private void DrawBarsMode(Graphics g)
+        {
+            Rectangle r = MakeCartRect();
+            if (r.IsEmpty) return;
+
+            int n = Count < BarShown ? Count : BarShown;
+
+            DrawCartBg(g, r, _range, true, false);
+            
+            // 画判定半径参考线：±tol
+            if (_tol > 0 && _tol < _range)
+            {
+                float yTolPos = ValueToY(r, _tol, _range);
+                float yTolNeg = ValueToY(r, -_tol, _range);
+                int h = (int)(yTolNeg - yTolPos);
+                if (h < 1) h = 1;
+                
+                g.SmoothingMode = SmoothingMode.None;
+                // 填充判定范围
+                g.FillRectangle(TolBandBrush, r.Left, yTolPos, r.Width, h);
+                // 画参考线
+                g.DrawLine(TolPen, r.Left, yTolPos, r.Right, yTolPos);
+                g.DrawLine(TolPen, r.Left, yTolNeg, r.Right, yTolNeg);
+                
+                // 小图不标文字
+                if (!_compact)
+                {
+                    g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
+                    _sb.Length = 0;
+                    _sb.Append("±").Append(_tol.ToString("0.#"));
+                    g.DrawString(_sb.ToString(), HintFont, TolTextBrush, r.Right - 50, yTolPos - 14);
+                }
+            }
+            
+            if (n == 0)
+            {
+                DrawBorderRect(g, r);
+                return;
+            }
+
+            float zero = ValueToY(r, 0, _range);
+            float slot = (float)r.Width / n;
+            float bw = slot * 0.32F;
+            if (bw < 2.5F) bw = 2.5F;
+
+            g.SmoothingMode = SmoothingMode.None;
+
+            for (int i = 0; i < n; i++)
+            {
+                int k = _data.RingOf(n - 1 - i);
+                double vx = _data.Xs[k], vy = _data.Ys[k];
+                bool ok = (vx * vx + vy * vy) <= _tol * _tol;
+
+                float x0 = r.Left + slot * i;
+                if (!ok) g.FillRectangle(NgBandBrush, x0, r.Top, slot, r.Height);
+
+                float cx = x0 + slot * 0.5F;
+                FillBar(g, cx - bw - 1.5F, bw, zero, ValueToY(r, vx, _range), XBarBrush);
+                FillBar(g, cx + 1.5F, bw, zero, ValueToY(r, vy, _range), YBarBrush);
+            }
+
+            DrawBorderRect(g, r);
+            if (_compact) return;
+
+            DrawSeqXTicks(g, r, n, centerSlot: true);
+            DrawLegendXy(g, r);
+            _sb.Length = 0;
+            _sb.Append("最近 ").Append(n).Append(" 帧分量");
+            DrawHintBottom(g, r, _sb.ToString());
+        }
+
+        private static void FillBar(Graphics g, float x, float w, float y0, float y1, Brush b)
+        {
+            float top = Math.Min(y0, y1);
+            float h = Math.Abs(y1 - y0);
+            if (h < 1F) h = 1F;
+            g.FillRectangle(b, x, top, w, h);
+        }
+
+        // ───────────── 极坐标 ─────────────
+
+        // ───────────── XY 联合分布 ─────────────
+
+        /// <summary>
+        /// 散点图 + X/Y 边缘直方图。中间是散点，上方是 X 分布，右侧是 Y 分布。
+        /// 和散点图共用同一套坐标映射，读数一致。
+        /// </summary>
+        // ───────────── I-MR 控制图 ─────────────
+
+        /// <summary>
+        /// I-MR 控制图（Individual-Moving Range）：SPC 标准工具。
+        /// 上半部分 I 图：每个点的偏移距离，中心线=Mean，控制限=Mean ± 2.66×MR̄
+        /// 下半部分 MR 图：相邻两点的移动极差，中心线=MR̄，上控制限=3.267×MR̄
+        /// </summary>
+        private void DrawIMRMode(Graphics g)
+        {
+            Rectangle r = MakeCartRect();
+            if (r.IsEmpty) return;
+
+            int n = Count;
+            if (n < 2)
+            {
+                DrawBorderRect(g, r);
+                if (!_compact)
+                {
+                    g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
+                    _sb.Length = 0;
+                    _sb.Append("I-MR 控制图 · 样本不足（至少 2 个）");
+                    DrawHintBottom(g, r, _sb.ToString());
+                }
+                return;
+            }
+
+            // 计算移动极差和统计量
+            double sum = 0, sumMR = 0;
+            int mrCount = n - 1;
+            for (int i = 0; i < n; i++)
+            {
+                int k = _data.RingOf(i);
+                double d = Math.Sqrt(_data.Xs[k] * _data.Xs[k] + _data.Ys[k] * _data.Ys[k]);
+                sum += d;
+                if (i > 0)
+                {
+                    int kPrev = _data.RingOf(i - 1);
+                    double dPrev = Math.Sqrt(_data.Xs[kPrev] * _data.Xs[kPrev] + _data.Ys[kPrev] * _data.Ys[kPrev]);
+                    sumMR += Math.Abs(d - dPrev);
+                }
+            }
+            double mean = sum / n;
+            double mrBar = mrCount > 0 ? sumMR / mrCount : 0;
+            double uclI = mean + 2.66 * mrBar;
+            double lclI = mean - 2.66 * mrBar;
+            if (lclI < 0) lclI = 0;  // 偏移距离不能为负
+            double uclMR = 3.267 * mrBar;
+
+            // 上下分区：I 图占 65%，MR 图占 35%
+            int iTop = r.Top;
+            int iBottom = r.Top + (int)(r.Height * 0.65);
+            int mrTop = iBottom + 8;
+            int mrBottom = r.Bottom;
+            int iHeight = iBottom - iTop;
+            int mrHeight = mrBottom - mrTop;
+
+            // I 图 Y 轴范围
+            double iMax = Math.Max(uclI, mean * 1.2) * 1.1;
+            double iMin = 0;
+
+            // MR 图 Y 轴范围
+            double mrMax = Math.Max(uclMR, mrBar * 1.5) * 1.1;
+
+            // 所有点相同（MR̄=0）或全是 (0,0) 时量程会退化成 0，
+            // 除零算出 NaN/Infinity，GDI+ 的 DrawLine 会抛 OverflowException
+            if (!(iMax > iMin + 1e-6) || double.IsNaN(iMax) || double.IsInfinity(iMax))
+                iMax = iMin + Math.Max(Math.Abs(mean), 1.0) * 0.2;
+            if (!(mrMax > 1e-6) || double.IsNaN(mrMax) || double.IsInfinity(mrMax))
+                mrMax = Math.Max(Math.Abs(mrBar), 1.0) * 0.2;
+
+            // 画 I 图
+            DrawIMRChart(g, r.Left, iTop, r.Width, iHeight, n, mean, uclI, lclI, iMin, iMax, true);
+
+            // 画 MR 图
+            DrawIMRChart(g, r.Left, mrTop, r.Width, mrHeight, mrCount, mrBar, uclMR, 0, 0, mrMax, false);
+
+            DrawBorderRect(g, r);
+
+            if (_compact) return;
+
+            DrawSeqXTicks(g, r, n);
+            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
+            _sb.Length = 0;
+            _sb.Append("I-MR 控制图 · n=").Append(n)
+               .Append("  Mean=").Append(mean.ToString("0.00"))
+               .Append("  MR̄=").Append(mrBar.ToString("0.00"));
+            DrawHintBottom(g, r, _sb.ToString());
+        }
+
+        /// <summary>
+        /// 绘制 I 图或 MR 图的单个子图
+        /// </summary>
+        private void DrawIMRChart(Graphics g, int x, int y, int w, int h, int n,
+            double center, double ucl, double lcl, double yMin, double yMax, bool isIChart)
+        {
+            g.SmoothingMode = SmoothingMode.None;
+            g.PixelOffsetMode = PixelOffsetMode.Half;
+
+            // 背景
+            g.FillRectangle(Brushes.White, x, y, w, h);
+
+            // 量程再兜一次底：保证分母为正，且所有像素坐标都是有限值、落在绘图区附近
+            double span = yMax - yMin;
+            if (!(span > 1e-9) || double.IsNaN(span) || double.IsInfinity(span)) span = 1.0;
+            float yUCL = MapImrY(ucl, y, h, yMin, span);
+            float yCL = MapImrY(center, y, h, yMin, span);
+            float yLCL = MapImrY(lcl, y, h, yMin, span);
+
+            // UCL 红色虚线
+            using (var uclPen = new Pen(NgColor, 1) { DashStyle = DashStyle.Dash })
+                g.DrawLine(uclPen, x, yUCL, x + w, yUCL);
+
+            // LCL 红色虚线（仅 I 图）
+            if (isIChart && lcl > 0)
+            {
+                using (var lclPen = new Pen(NgColor, 1) { DashStyle = DashStyle.Dash })
+                    g.DrawLine(lclPen, x, yLCL, x + w, yLCL);
+            }
+
+            // CL 绿色实线
+            using (var clPen = new Pen(OkColor, 1.5F))
+                g.DrawLine(clPen, x, yCL, x + w, yCL);
+
+            // 边框
+            g.DrawRectangle(BorderPen, x, y, w - 1, h - 1);
+
+            // Y 轴数值刻度（I 图 / MR 图各自量程）
+            DrawImrYTicks(g, x, y, h, yMin, yMax);
+
+            // 数据折线：I 图画偏移距离，MR 图画相邻移动极差
+            int raw = isIChart ? n : n + 1;
+            if (n > 0 && Count >= raw)
+            {
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                float px = 0, py = 0;
+                bool has = false;
+                double prevD = 0;
+                int plotted = 0;
+                for (int i = 0; i < raw; i++)
+                {
+                    int k = _data.RingOf(raw - 1 - i);
+                    double dx = _data.Xs[k], dy = _data.Ys[k];
+                    double d = Math.Sqrt(dx * dx + dy * dy);
+                    if (!isIChart && i == 0) { prevD = d; continue; }
+                    double v = isIChart ? d : Math.Abs(d - prevD);
+                    prevD = d;
+
+                    float vx = n <= 1 ? x + w - 1
+                        : (float)(x + (double)plotted / (n - 1) * (w - 1));
+                    float vy = MapImrY(v, y, h, yMin, span);
+                    if (has) g.DrawLine(OkLinePen, px, py, vx, vy);
+                    g.FillEllipse(OkBrush[0], vx - 2F, vy - 2F, 4F, 4F);
+                    px = vx; py = vy; has = true; plotted++;
+                }
+                g.SmoothingMode = SmoothingMode.None;
+            }
+
+            // 标签（非紧凑模式）
+            if (!_compact)
+            {
+                g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
+                _sb.Length = 0;
+                _sb.Append("UCL=").Append(ucl.ToString("0.00"));
+                g.DrawString(_sb.ToString(), CaptionFont, NgBrush[0], x + 4, yUCL - 12);
+
+                _sb.Length = 0;
+                _sb.Append("CL=").Append(center.ToString("0.00"));
+                g.DrawString(_sb.ToString(), CaptionFont, OkBrush[0], x + 4, yCL - 12);
+
+                if (isIChart && lcl > 0)
+                {
+                    _sb.Length = 0;
+                    _sb.Append("LCL=").Append(lcl.ToString("0.00"));
+                    g.DrawString(_sb.ToString(), CaptionFont, NgBrush[0], x + 4, yLCL + 2);
+                }
+            }
+        }
+
+        /// <summary>数值 → 像素 Y，钳到绘图区附近，杜绝 NaN / Infinity 传进 GDI+。</summary>
+        private static float MapImrY(double v, int y, int h, double yMin, double span)
+        {
+            if (double.IsNaN(v) || double.IsInfinity(v)) v = yMin;
+            double py = y + h - (v - yMin) / span * h;
+            if (double.IsNaN(py)) py = y + h;
+            if (py < y - 4) py = y - 4;
+            else if (py > y + h + 4) py = y + h + 4;
+            return (float)py;
+        }
+
+        private double PickRingStep(double per)
+        {
+            double[] cand = { 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000 };
+            for (int i = 0; i < cand.Length; i++)
+            {
+                if (cand[i] > _range) break;
+                if (cand[i] * per >= 34) return cand[i];
+            }
+            return _range;
+        }
+
+        // ───────────── 分布热力 ─────────────
+
+        private void DrawHeatMode(Graphics g)
+        {
+            int side = Math.Min(ClientSize.Width, ClientSize.Height) - 2;
+            if (side < 50) return;
+            side -= (side % 2);
+
+            int left = _compact ? (ClientSize.Width - side) / 2 : 1;   //小图居中，大图贴左
+            int top = (ClientSize.Height - side) / 2;
+            int cell = side / HeatCells;
+            if (cell < 2) return;
+
+            int used = cell * HeatCells;
+            int offX = left + (side - used) / 2;
+            int offY = top + (side - used) / 2;
+
+            Array.Clear(_heat, 0, _heat.Length);
+
+            int max = 0;
+            int total = Count;
+            double span = 2 * _range;
+            for (int i = 0; i < total; i++)
+            {
+                int k = _data.RingOf(i);
+                int col = (int)Math.Floor((_data.Xs[k] + _range) / span * HeatCells);
+                int row = (int)Math.Floor((_range - _data.Ys[k]) / span * HeatCells);
+                if (col < 0 || col >= HeatCells || row < 0 || row >= HeatCells) continue;
+                int idx = row * HeatCells + col;
+                int c = ++_heat[idx];
+                if (c > max) max = c;
+            }
+
+            g.SmoothingMode = SmoothingMode.None;
+
+            if (max > 0)
+            {
+                double tol2 = _tol * _tol;
+                for (int row = 0; row < HeatCells; row++)
+                {
+                    for (int col = 0; col < HeatCells; col++)
+                    {
+                        int c = _heat[row * HeatCells + col];
+                        if (c == 0) continue;
+
+                        double dx = (col + 0.5) / HeatCells * span - _range;
+                        double dy = _range - (row + 0.5) / HeatCells * span;
+                        Color b = (dx * dx + dy * dy) <= tol2 ? OkColor : NgColor;
+
+                        int alpha = 40 + (int)(195.0 * c / max);
+                        if (alpha > 235) alpha = 235;
+                        _heatBrush.Color = Color.FromArgb(alpha, b.R, b.G, b.B);
+                        g.FillRectangle(_heatBrush, offX + col * cell, offY + row * cell, cell, cell);
+                    }
+                }
+            }
+
+            double cx = left + side * 0.5;
+            double cy = top + side * 0.5;
+            double per = side / (2.0 * _range);
+
+            g.DrawLine(GridZeroPen, left + 1, (float)cy, left + side - 1, (float)cy);
+            g.DrawLine(GridZeroPen, (float)cx, top + 1, (float)cx, top + side - 1);
+            g.DrawRectangle(BorderPen, left, top, side - 1, side - 1);
+
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            int r = (int)Math.Round(_tol * per);
+            if (r > 0)
+            {
+                g.FillEllipse(TolFillBrush, (float)(cx - r), (float)(cy - r), r * 2F, r * 2F);
+                g.DrawEllipse(CirclePen, (float)(cx - r), (float)(cy - r), r * 2F, r * 2F);
+            }
+            g.SmoothingMode = SmoothingMode.None;
+
+            if (_compact) return;
+
+            //X / Y 刻度：热力图原来只有十字轴没有任何数字，看着不知道落点在哪
+            DrawSquareTicks(g, left, top, side);
+
+            _sb.Length = 0;
+            _sb.Append("落点密度 · 样本 ").Append(total).Append(" · 最密 ").Append(max);
+            DrawHintPlate(g, _sb.ToString(), bottomRight: true);
+        }
+
+        // ───────────── 直角坐标系公共部分 ─────────────
+
+        private Rectangle MakeCartRect()
+        {
+            //小预览图：和散点/极坐标/热力一样画同一个居中正方形，六个小图大小才统一
+            if (_compact)
+            {
+                int side = Math.Min(ClientSize.Width, ClientSize.Height) - 2;
+                if (side < 40) return Rectangle.Empty;
+                side -= (side % 2);
+                int l = (ClientSize.Width - side) / 2;
+                int t = (ClientSize.Height - side) / 2;
+                return new Rectangle(l, t, side, side);
+            }
+
+            int ll = 52;
+            int rr = ClientSize.Width - 12;
+            int tt = 30;
+            int b = ClientSize.Height - 26;
+            if (rr - ll < 40 || b - tt < 40) return Rectangle.Empty;
+            return Rectangle.FromLTRB(ll, tt, rr, b);
+        }
+
+        private void DrawCartBg(Graphics g, Rectangle r, double range, bool zeroCentered, bool vGrid, bool showYLabels = true)
+        {
+            g.SmoothingMode = SmoothingMode.None;
+            g.PixelOffsetMode = PixelOffsetMode.Half;
+
+            double step = PickNiceStep(range, r.Height);
+            int n = (int)Math.Floor(range / step + 1e-9);
+            if (n < 1) n = 1;
+
+            if (vGrid)
+            {
+                for (int i = 1; i < 6; i++)
+                {
+                    float x = r.Left + r.Width * i / 6F;
+                    g.DrawLine(GridPen, x, r.Top, x, r.Bottom);
+                }
+            }
+
+            //CPK 的 Y 轴是频数不是距离，横向网格和刻度一起关掉，改由 DrawCpkYTicks 画
+            if (showYLabels)
+            {
+                for (int i = zeroCentered ? -n : 1; i <= n; i++)
+                {
+                    double v = i * step;
+                    float y = zeroCentered ? ValueToY(r, v, range) : ValueToY0(r, v, range);
+                    if (y <= r.Top + 1 || y >= r.Bottom - 1) continue;
+                    g.DrawLine(GridPen, r.Left, y, r.Right, y);
+                }
+            }
+
+            float zy = zeroCentered ? ValueToY(r, 0, range) : r.Bottom;
+            g.DrawLine(GridZeroPen, r.Left, zy, r.Right, zy);
+
+            if (_compact) return;   //小图不标数
+
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
+
+            if (!showYLabels) return;
+            for (int i = zeroCentered ? -n : 0; i <= n; i++)
+            {
+                double v = i * step;
+                float y = zeroCentered ? ValueToY(r, v, range) : ValueToY0(r, v, range);
+                if (y < r.Top - 1 || y > r.Bottom + 1) continue;
+                _sb.Length = 0;
+                _sb.Append(((int)Math.Round(v)).ToString());
+                float ly = y - 8;
+                if (ly > r.Bottom - 26) ly = r.Bottom - 26;   //给底边那行 X 轴数值让位
+                g.DrawString(_sb.ToString(), TickFont, TickBrush,
+                             new RectangleF(r.Left + 2, ly, 44, 16), TickLeft);
+            }
+        }
+
+        /// <summary>
+        /// 时序图的 X 轴数值：把最近 n 帧标成绝对帧号，画在绘图区内部底边。
+        /// 左下角 clamp 到 r.Left+2，避开 Y 轴 0 标签。
+        /// </summary>
+        private void DrawSeqXTicks(Graphics g, Rectangle r, int n, bool centerSlot = false)
+        {
+            if (_compact || n < 1) return;
+            g.SmoothingMode = SmoothingMode.None;
+            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
+
+            int ticks = n < 5 ? n : 5;
+            for (int i = 0; i < ticks; i++)
+            {
+                int seq = ticks <= 1 ? 0 : (int)Math.Round((double)i / (ticks - 1) * (n - 1));
+                float x = centerSlot
+                    ? (float)(r.Left + r.Width * (seq + 0.5) / n)
+                    : SeqToX(r, seq, n);
+                int frameNo = Frame - n + 1 + seq;
+                if (frameNo < 0) frameNo = 0;
+
+                _sb.Length = 0;
+                _sb.Append('#').Append(frameNo);
+                float tx = x - 26F;
+                if (tx < r.Left + 2) tx = r.Left + 2;
+                if (tx > r.Right - 54) tx = r.Right - 54;
+                g.DrawString(_sb.ToString(), TickFont, TickBrush,
+                             new RectangleF(tx, r.Bottom - 17, 52, 15), TickCenter);
+            }
+        }
+
+        /// <summary>I-MR 子图左侧 Y 轴数值刻度（0 / ¼ / ½ / ¾ / 满量程）</summary>
+        private void DrawImrYTicks(Graphics g, int x, int y, int h, double yMin, double yMax)
+        {
+            if (_compact) return;
+            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
+            double span = yMax - yMin;
+            if (!(span > 1e-9)) return;
+            for (int i = 0; i <= 4; i++)
+            {
+                double v = yMin + span * i / 4.0;
+                float py = MapImrY(v, y, h, yMin, span);
+                _sb.Length = 0;
+                _sb.Append(v.ToString("0.#"));
+                g.DrawString(_sb.ToString(), TickFont, TickBrush,
+                             new RectangleF(x - 48, py - 8, 44, 16), TickRight);
+            }
+        }
+
+        private void DrawBorderRect(Graphics g, Rectangle r)
+        {
+            g.SmoothingMode = SmoothingMode.None;
+            g.DrawRectangle(BorderPen, r.Left, r.Top, r.Width - 1, r.Height - 1);
+        }
+
+        /// <summary>X / Y 图例摆在顶边空白的右侧，左边让给大图的图表简介</summary>
+        private void DrawLegendXy(Graphics g, Rectangle r)
+        {
+            g.SmoothingMode = SmoothingMode.None;
+            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
+
+            int x = r.Right - 100;
+            int y = 6;
+            g.FillRectangle(XLineBrush, x, y + 6, 16, 3);
+            g.DrawString("X", TickFont, XLineBrush, x + 19, y - 2);
+            g.FillRectangle(YLineBrush, x + 48, y + 6, 16, 3);
+            g.DrawString("Y", TickFont, YLineBrush, x + 67, y - 2);
+        }
+
+        /// <summary>直角坐标图：说明文字放绘图区下方空白里，右对齐免得压住左下角刻度</summary>
+        private void DrawHintBottom(Graphics g, Rectangle r, string text)
+        {
+            g.SmoothingMode = SmoothingMode.None;
+            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
+            g.DrawString(text, HintFont, HintBrush, new RectangleF(r.Left, r.Bottom + 3, r.Width, 18), TickRight);
+        }
+
+        /// <summary>
+        /// 正方形图：说明文字压在白底片上。四个角里挑没被刻度占的那个——
+        /// 左侧一列是 Y 刻度、底边一行是 X 刻度，所以只能走右上 / 右下。
+        /// </summary>
+        private void DrawHintPlate(Graphics g, string text, bool bottomRight = false)
+        {
+            g.SmoothingMode = SmoothingMode.None;
+            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
+
+            float w = g.MeasureString(text, HintFont).Width;
+            float x = ClientSize.Width - w - 13;
+            //右下要往上让开底边那行 X 刻度（bottom-18），否则数字会被白底片盖住
+            float y = bottomRight ? ClientSize.Height - 46 : 5;
+            g.FillRectangle(HintPlateBrush, x, y, w + 10, 19);
+            g.DrawString(text, HintFont, HintBrush, x + 5, y + 2);
+        }
+
+        /// <summary>半高 ±range 映射到 r.Bottom..r.Top</summary>
+        private static float ValueToY(Rectangle r, double v, double range)
+        {
+            return (float)(r.Top + (range - v) / (2.0 * range) * r.Height);
+        }
+
+        /// <summary>0..range 映射到 r.Bottom..r.Top</summary>
+        private static float ValueToY0(Rectangle r, double v, double range)
+        {
+            if (range <= 0) return r.Bottom;
+            return (float)(r.Bottom - v / range * r.Height);
+        }
+
+        /// <summary>第 seq 个点（0 = 窗口里最老的）的横坐标，最新在最右</summary>
+        private static float SeqToX(Rectangle r, int seq, int n)
+        {
+            if (n <= 1) return r.Right - 1;
+            return (float)(r.Left + (double)seq / (n - 1) * (r.Width - 1));
+        }
+
+        /// <summary>挑一个让标签不挤的格距：从候选里找最小且像素间距 ≥30 的</summary>
+        private static double PickNiceStep(double range, int pixels)
+        {
+            double per = pixels / (2.0 * range);
+            double[] cand = { 1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 5000 };
+            for (int i = 0; i < cand.Length; i++)
+            {
+                if (cand[i] > range) break;
+                // 和 PickTickStep 一致：步长必须能整除 range，保证刻度落在整数位置
+                if (Math.Abs(range / cand[i] - Math.Round(range / cand[i])) > 1e-6) continue;
+                if (cand[i] * per >= 30) return cand[i];
+            }
+            return range;
+        }
+    }
+}
