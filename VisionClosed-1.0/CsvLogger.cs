@@ -7,10 +7,14 @@ namespace VisionClosed
     /// <summary>一帧的完整记录：原始值、判定、补偿结果与当时的工艺参数。</summary>
     public struct CsvRow
     {
+        public string Point;        //点位名（点位 1 / 点位 2），一帧两行各占一行
         public float RawX;          //原始 DX
         public float RawY;          //原始 DY
+        public float Angle;         //报文里的角度（A1 / A2），仅记录不下发
+        public int Flag;            //报文标志：1=OK 2=NG 3=无产品 0=未带
+        public bool LocalOk;        //本地圆判定（只看这一路的 X/Y 是否在判定圆内）
         public double Radius;       //原始偏差模长
-        public bool Ok;             //判定结果（圆判定）
+        public bool Ok;             //最终判定：报文标志优先
         public double Tol;          //判定半径
         public bool HasComp;        //本帧是否算出了补偿（批次末帧）
         public float CompX;         //补偿 DX（无补偿时为 0）
@@ -25,15 +29,16 @@ namespace VisionClosed
     /// <summary>
     /// CSV 日志记录器：一帧一行，记录原始坐标、判定结果、补偿值和当时的工艺参数。
     /// 列顺序固定，新增列一律追加在末尾，方便老脚本按列号继续读。
-    /// 文件格式：
-    /// 时间戳,原始X,原始Y,补偿X,补偿Y,是否有补偿,半径,判定,判定半径,采样数量,补偿方法序号,补偿方法,是否发送,备注
+    /// 文件格式（一帧两行，每行一个点位）：
+    /// 时间戳,点位,原始X,原始Y,角度,报文标志,本地判定,补偿X,补偿Y,是否有补偿,半径,判定,判定半径,
+    /// 采样数量,补偿方法序号,补偿方法,是否发送,备注
     /// </summary>
     public class CsvLogger : IDisposable
     {
         private const int FlushEvery = 50;    //高帧率时攒够这么多行刷一次盘，别每帧都卡 UI 线程
 
         private const string Header =
-            "时间戳,原始X,原始Y,补偿X,补偿Y,是否有补偿,半径,判定,判定半径,采样数量,补偿方法序号,补偿方法,是否发送,备注";
+            "时间戳,点位,原始X,原始Y,角度,报文标志,本地判定,补偿X,补偿Y,是否有补偿,半径,判定,判定半径,采样数量,补偿方法序号,补偿方法,是否发送,备注";
 
         private StreamWriter _writer;
         private readonly object _lock = new object();
@@ -97,11 +102,16 @@ namespace VisionClosed
                 string method = row.MethodName ?? "";
                 if (method.IndexOf(',') >= 0) method = method.Replace(',', ' ');   //别让方法名破坏列
                 string remark = row.Remark ?? "";
+                string point = row.Point ?? "";
 
                 _writer.WriteLine(
-                    "{0:yyyy-MM-dd HH:mm:ss.fff},{1:F3},{2:F3},{3:F3},{4:F3},{5},{6:F3},{7},{8:F3},{9},{10},{11},{12},{13}",
+                    "{0:yyyy-MM-dd HH:mm:ss.fff},{1},{2:F3},{3:F3},{4:F3},{5},{6},{7:F3},{8:F3},{9},{10:F3},{11},{12:F3},{13},{14},{15},{16},{17}",
                     now,
+                    point,
                     row.RawX, row.RawY,
+                    row.Angle,
+                    row.Flag,
+                    row.LocalOk ? "圆内" : "圆外",
                     row.CompX, row.CompY,
                     row.HasComp ? 1 : 0,
                     row.Radius,
