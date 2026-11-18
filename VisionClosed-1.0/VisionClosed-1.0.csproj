@@ -28,4 +28,17 @@
     <Reference Include="System.IO.Ports"><HintPath>libs\System.IO.Ports.dll</HintPath><Private>true</Private></Reference>
   </ItemGroup>
 
+  <!-- 这两个目录只作为引用/文档存在，不在解决方案资源管理器里显示 -->
+  <ItemGroup>
+    <None Update="libs\**" Visible="false" />
+    <None Update="docs\**" Visible="false" />
+  </ItemGroup>
+
+  <!-- 「说明」按钮弹出的速查表：仓库根的 md 复制到 exe 同目录，改 md 就等于改说明 -->
+  <ItemGroup>
+    <None Include="..\图表与补偿速查表.md" Link="图表与补偿速查表.md">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+  </ItemGroup>
+
 </Project>

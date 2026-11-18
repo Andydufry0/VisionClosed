@@ -18,8 +18,13 @@ namespace VisionClosed
 
         /// <summary>
         /// CPK：偏移距离的直方图 + 正态拟合曲线 + 规格线。
-        /// 偏移距离是单边规格（LSL=0，USL=判定半径），Cpk = (USL − Mean) / 3σ，
-        /// 与雨进 CPK 模板里单边尺寸（SPC-C）的算法一致，目标 1.33。
+        /// 偏移距离是单边规格（LSL=0，USL=判定半径），属「望小值越小越好」的质量特性。
+        /// 工业口径（AIAG SPC 个体值）：
+        ///   Cpu = (USL − μ) / (3σ_within)，σ_within 由相邻移动极差估计（MR̄/1.128，短期）；
+        ///   Ppu = (USL − μ) / (3S)，S 为整体标准差（÷n，含组间漂移，长期）。
+        /// 能力研究要求 n≥30（最好 100 以上），不足时明确标注「仅供参考」。
+        /// 距离天然下界为 0、呈右偏（近似 Rayleigh），两个指数都只是参考，
+        /// 主判据是合格率与 PPM（百万分之不良数）。正态曲线同理只示意均值位置。
         /// </summary>
         private void DrawCpkMode(Graphics g)
         {
@@ -28,7 +33,7 @@ namespace VisionClosed
 
             int n = Count;
 
-            //统计全部缓存样本的偏移距离：均值、样本标准差、最大值
+            //统计全部缓存样本的偏移距离：均值、总标准差（除以 n）、最大值
             double mean = 0, sd = 0, maxR = 0;
             if (n > 0)
             {
@@ -44,13 +49,16 @@ namespace VisionClosed
                 }
                 mean = sum / n;
                 double variance = sum2 / n - mean * mean;
-                if (n > 1 && variance > 1e-12)
-                    sd = Math.Sqrt(variance * n / (n - 1));   //除 n-1 修偏成样本标准差
+                if (n > 0 && variance > 1e-12)
+                    sd = Math.Sqrt(variance);   //总标准差 S = 除以 n（单边 PPAP 口径）
             }
 
             double usl = _tol;
             double hi = Math.Max(maxR, usl) * 1.08 + 1e-9;    //横轴上限，规格线和最高柱都要放得下
-            double binW = hi / CpkBins;
+
+            //格数按样本量定（Sturges）：n=20 时用 20 格大半是空的，看不出分布形状
+            int bins = CpkBinCount(n);
+            double binW = hi / bins;
 
             //先统计直方图：网格、柱子、正态曲线、Y 轴刻度全共用这一套比例
             int maxCnt = 1;
@@ -60,10 +68,10 @@ namespace VisionClosed
                 int k = _data.RingOf(i);
                 double d = Math.Sqrt(_data.Xs[k] * _data.Xs[k] + _data.Ys[k] * _data.Ys[k]);
                 int b = (int)(d / binW);
-                if (b >= CpkBins) b = CpkBins - 1;
+                if (b >= bins) b = bins - 1;
                 _cpkHist[b]++;
             }
-            for (int b = 0; b < CpkBins; b++)
+            for (int b = 0; b < bins; b++)
                 if (_cpkHist[b] > maxCnt) maxCnt = _cpkHist[b];
 
             //柱高上限 80%，给正态曲线留视觉空间；曲线与柱共用同一比例才对得上
@@ -84,7 +92,7 @@ namespace VisionClosed
             {
                 g.SmoothingMode = SmoothingMode.None;
                 g.PixelOffsetMode = PixelOffsetMode.Half;
-                for (int b = 0; b < CpkBins; b++)
+                for (int b = 0; b < bins; b++)
                 {
                     if (_cpkHist[b] == 0) continue;
                     float x0 = (float)(r.Left + b * binW / hi * r.Width);
@@ -157,14 +165,49 @@ namespace VisionClosed
 
             if (n > 1 && sd > 0)
             {
-                double cpk = (usl - mean) / (3 * sd);
-                bool pass = cpk >= 1.33;
+                // 能力指数（单边规格：LSL=0、USL=判定半径）：
+                //   Cpu 用组内 σ（由相邻移动极差估计，MR̄/1.128，AIAG 个体值口径，短期）
+                //   Ppu 用整体标准差 S（÷n，含组间漂移，长期）
+                // 距离是非负右偏的径向量，两个指数都只能当参考，合格率/PPM 才是主判据。
+                double sumMr = 0;
+                for (int i = 1; i < n; i++)
+                {
+                    int k0 = _data.RingOf(i - 1), k1 = _data.RingOf(i);
+                    double d0 = Math.Sqrt(_data.Xs[k0] * _data.Xs[k0] + _data.Ys[k0] * _data.Ys[k0]);
+                    double d1 = Math.Sqrt(_data.Xs[k1] * _data.Xs[k1] + _data.Ys[k1] * _data.Ys[k1]);
+                    sumMr += Math.Abs(d1 - d0);
+                }
+                double mrBar = sumMr / (n - 1);
+                double sWithin = mrBar / 1.128;        // d2(n=2) = 1.128
+                if (!(sWithin > 1e-9)) sWithin = sd;   // 数据几乎不变时退回整体 σ，避免除零
+
+                double cpu = (usl - mean) / (3 * sWithin);
+                double ppu = (usl - mean) / (3 * sd);
+
+                // 合格率与 PPM：按样本内超差比例直接统计，非正态时比能力指数更可靠
+                int outCount = 0;
+                for (int i = 0; i < n; i++)
+                {
+                    int k = _data.RingOf(i);
+                    double dx = _data.Xs[k], dy = _data.Ys[k];
+                    if (dx * dx + dy * dy > usl * usl) outCount++;
+                }
+                double yieldPct = (n - outCount) * 100.0 / n;      // 合格率 %
+                double ppm = outCount * 1e6 / n;                    // 不良 PPM（样本估算）
+
+                // 能力研究至少要 30 个样本（最好 100 以上），不够就不下结论
+                bool enough = n >= 30;
+                bool pass = enough && ppu >= 1.33;
+
                 _sb.Length = 0;
+                if (!enough) _sb.Append("样本不足(n<30，指数仅供参考) ");
                 _sb.Append("n=").Append(n)
-                   .Append("  Mean=").Append(mean.ToString("0.00"))
-                   .Append("  σ=").Append(sd.ToString("0.00"))
-                   .Append("  Cpk=").Append(cpk.ToString("0.00"))
-                   .Append(pass ? "  ✓" : "  ✗(<1.33)");
+                   .Append("  μ=").Append(mean.ToString("0.00"))
+                   .Append("  Cpu=").Append(cpu.ToString("0.00"))
+                   .Append("  Ppu=").Append(ppu.ToString("0.00"))
+                   .Append(enough ? (pass ? "  ✓" : "  ✗(<1.33)") : string.Empty)
+                   .Append("  合格率=").Append(yieldPct.ToString("0.0")).Append("%")
+                   .Append("  PPM=").Append(ppm.ToString("0"));
                 g.DrawString(_sb.ToString(), HintFont, pass ? OkBrush[0] : NgBrush[0],
                              new RectangleF(r.Left, r.Bottom + 3, r.Width, 18), TickLeft);
             }
@@ -219,6 +262,22 @@ namespace VisionClosed
             }
         }
 
+        /// <summary>
+        /// 直方图格数：取 Sturges 规则 k=⌈1+3.322·log₁₀n⌉ 与平方根规则 k=⌈√n⌉ 的较大者，钳到 5..30。
+        /// Sturges 在大样本时偏粗（n=120 只给 8 格，看不出分布形状），平方根规则在 n>100 时更合适，
+        /// 两者取大兼顾小样本不空、大样本不糊。
+        /// </summary>
+        private static int CpkBinCount(int n)
+        {
+            if (n <= 1) return 5;
+            int sturges = (int)Math.Ceiling(1 + 3.322 * Math.Log10(n));
+            int sqrtRule = (int)Math.Ceiling(Math.Sqrt(n));
+            int k = sturges > sqrtRule ? sturges : sqrtRule;
+            if (k < 5) k = 5;
+            if (k > CpkBins) k = CpkBins;
+            return k;
+        }
+
         /// <summary>CPK 横轴刻度步长：挑最小的 1/2/5×10ⁿ，使每格约 60 像素</summary>
         private static double PickCpkStep(double range, int pixels)
         {
@@ -256,7 +315,10 @@ namespace VisionClosed
                     _sb.Length = 0;
                     _sb.Append("半径 ").Append(_tol.ToString("0.#"));
                     g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
-                    g.DrawString(_sb.ToString(), HintFont, TolTextBrush, r.Left + 6, ty - 16);
+                    // Y 轴刻度画在绘图区内侧左边缘，标注再放左边就会压字，改放右端；
+                    // 放在线下方（带内）是为了给曲线末点的数值标注（在线之上）让位
+                    float tw = g.MeasureString(_sb.ToString(), HintFont).Width;
+                    g.DrawString(_sb.ToString(), HintFont, TolTextBrush, r.Right - tw - 8, ty + 2);
                 }
             }
 
@@ -267,6 +329,8 @@ namespace VisionClosed
                 bool hasPrev = false;
                 bool prevOk = true;
                 double lastD = 0;
+                int over = 0;
+                double overMax = 0;
 
                 for (int i = 0; i < n; i++)
                 {
@@ -275,11 +339,30 @@ namespace VisionClosed
                     double d = Math.Sqrt(dx * dx + dy * dy);
                     bool ok = d <= _tol;
 
+                    // 超出显示范围的点会被钳到顶边，必须单独计数并报最大值，
+                    // 否则「严重超差」和「刚好压线」在图上长得一样
+                    if (d > _range) { over++; if (d > overMax) overMax = d; }
+
                     float x = SeqToX(r, i, n);
                     float y = (float)ValueToY0(r, d > _range ? _range : d, _range);
 
                     if (hasPrev) g.DrawLine(prevOk && ok ? OkLinePen : NgLinePen, px, py, x, y);
                     px = x; py = y; prevOk = ok; lastD = d; hasPrev = true;
+                }
+
+                // 顶边提示：超范围点数 + 实际最大值
+                if (over > 0 && !_compact)
+                {
+                    g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
+                    _sb.Length = 0;
+                    _sb.Append("超出显示范围 ").Append(over).Append(" 点，最大 ")
+                       .Append(overMax.ToString("0.0")).Append("（已钳顶）");
+                    string t = _sb.ToString();
+                    SizeF sz = g.MeasureString(t, CaptionFont);
+                    // 用 MeasureString 的高度而不是 Font.Height：后者是 em 高，
+                    // 比实际行高小，底板会短一截，钳顶的竖线就从字里透出来
+                    g.FillRectangle(HintPlateBrush, r.Right - sz.Width - 8, r.Top + 1, sz.Width + 6, sz.Height + 2);
+                    g.DrawString(t, CaptionFont, NgBrush[0], r.Right - sz.Width - 5, r.Top + 2);
                 }
 
                 g.FillEllipse(prevOk ? OkBrush[0] : NgBrush[0], px - 3.5F, py - 3.5F, 7F, 7F);
@@ -364,6 +447,10 @@ namespace VisionClosed
                 float x0 = r.Left + slot * i;
                 if (!ok) g.FillRectangle(NgBandBrush, x0, r.Top, slot, r.Height);
 
+                // 超出显示范围的分量钳到量程边，别让柱子画到绘图区外压住刻度
+                if (vx > _range) vx = _range; else if (vx < -_range) vx = -_range;
+                if (vy > _range) vy = _range; else if (vy < -_range) vy = -_range;
+
                 float cx = x0 + slot * 0.5F;
                 FillBar(g, cx - bw - 1.5F, bw, zero, ValueToY(r, vx, _range), XBarBrush);
                 FillBar(g, cx + 1.5F, bw, zero, ValueToY(r, vy, _range), YBarBrush);
@@ -376,6 +463,8 @@ namespace VisionClosed
             DrawLegendXy(g, r);
             _sb.Length = 0;
             _sb.Append("最近 ").Append(n).Append(" 帧分量");
+            // 两条 ±tol 带围成的是方形域，而 OK/NG 按圆判定：分量都在带内也可能 NG
+            _sb.Append(" · ±tol 仅为必要非充分条件，OK/NG 按圆判定");
             DrawHintBottom(g, r, _sb.ToString());
         }
 
@@ -399,8 +488,12 @@ namespace VisionClosed
 
         /// <summary>
         /// I-MR 控制图（Individual-Moving Range）：SPC 标准工具。
-        /// 上半部分 I 图：每个点的偏移距离，中心线=Mean，控制限=Mean ± 2.66×MR̄
-        /// 下半部分 MR 图：相邻两点的移动极差，中心线=MR̄，上控制限=3.267×MR̄
+        /// 监控对象是 X、Y 两个偏移分量（各自可正可负、近似正态），
+        /// 而不是合成距离 —— 距离非负右偏，套正态控制限 ±2.66×MR̄ 不成立，
+        /// 会低估超差、高估下限。逐分量监控才能分别捕捉两个方向的漂移与突变。
+        /// 上半部分 I 图：中心线=分量均值，控制限=均值 ± 2.66×MR̄；
+        /// 下半部分 MR 图：移动极差，中心线=MR̄，上控制限=3.267×MR̄。
+        /// X 用蓝色、Y 用橙色（与分量柱状图一致）。
         /// </summary>
         private void DrawIMRMode(Graphics g)
         {
@@ -421,27 +514,34 @@ namespace VisionClosed
                 return;
             }
 
-            // 计算移动极差和统计量
-            double sum = 0, sumMR = 0;
+            // X、Y 分量分别计算移动极差与统计量
+            double sumX = 0, sumY = 0, sumMrX = 0, sumMrY = 0;
             int mrCount = n - 1;
             for (int i = 0; i < n; i++)
             {
                 int k = _data.RingOf(i);
-                double d = Math.Sqrt(_data.Xs[k] * _data.Xs[k] + _data.Ys[k] * _data.Ys[k]);
-                sum += d;
+                double x = _data.Xs[k], y = _data.Ys[k];
+                sumX += x;
+                sumY += y;
                 if (i > 0)
                 {
                     int kPrev = _data.RingOf(i - 1);
-                    double dPrev = Math.Sqrt(_data.Xs[kPrev] * _data.Xs[kPrev] + _data.Ys[kPrev] * _data.Ys[kPrev]);
-                    sumMR += Math.Abs(d - dPrev);
+                    sumMrX += Math.Abs(x - _data.Xs[kPrev]);
+                    sumMrY += Math.Abs(y - _data.Ys[kPrev]);
                 }
             }
-            double mean = sum / n;
-            double mrBar = mrCount > 0 ? sumMR / mrCount : 0;
-            double uclI = mean + 2.66 * mrBar;
-            double lclI = mean - 2.66 * mrBar;
-            if (lclI < 0) lclI = 0;  // 偏移距离不能为负
-            double uclMR = 3.267 * mrBar;
+            double meanX = sumX / n;
+            double meanY = sumY / n;
+            double mrBarX = mrCount > 0 ? sumMrX / mrCount : 0;
+            double mrBarY = mrCount > 0 ? sumMrY / mrCount : 0;
+
+            double uclIX = meanX + 2.66 * mrBarX;
+            double lclIX = meanX - 2.66 * mrBarX;
+            double uclMrX = 3.267 * mrBarX;
+
+            double uclIY = meanY + 2.66 * mrBarY;
+            double lclIY = meanY - 2.66 * mrBarY;
+            double uclMrY = 3.267 * mrBarY;
 
             // 上下分区：I 图占 65%，MR 图占 35%
             int iTop = r.Top;
@@ -451,50 +551,70 @@ namespace VisionClosed
             int iHeight = iBottom - iTop;
             int mrHeight = mrBottom - mrTop;
 
-            // I 图 Y 轴范围
-            double iMax = Math.Max(uclI, mean * 1.2) * 1.1;
-            double iMin = 0;
+            // X、Y 分量可正可负，I 图量程取两个分量控制限的并集，上下对称
+            double iAbs = Math.Max(
+                Math.Max(Math.Abs(uclIX), Math.Abs(lclIX)),
+                Math.Max(Math.Abs(uclIY), Math.Abs(lclIY)));
+            double iMax = Math.Max(iAbs * 1.15, Math.Max(Math.Abs(meanX), Math.Abs(meanY)) * 1.2);
+            double iMin = -iMax;
+            if (!(iMax > 1e-6) || double.IsNaN(iMax) || double.IsInfinity(iMax))
+                iMax = 1.0;
 
-            // MR 图 Y 轴范围
-            double mrMax = Math.Max(uclMR, mrBar * 1.5) * 1.1;
-
-            // 所有点相同（MR̄=0）或全是 (0,0) 时量程会退化成 0，
-            // 除零算出 NaN/Infinity，GDI+ 的 DrawLine 会抛 OverflowException
-            if (!(iMax > iMin + 1e-6) || double.IsNaN(iMax) || double.IsInfinity(iMax))
-                iMax = iMin + Math.Max(Math.Abs(mean), 1.0) * 0.2;
+            // MR 图量程取两个分量 MR 上限的并集（MR 非负，下限 0）
+            double mrMax = Math.Max(uclMrX, uclMrY);
+            mrMax = Math.Max(mrMax, Math.Max(mrBarX, mrBarY) * 1.5) * 1.1;
             if (!(mrMax > 1e-6) || double.IsNaN(mrMax) || double.IsInfinity(mrMax))
-                mrMax = Math.Max(Math.Abs(mrBar), 1.0) * 0.2;
+                mrMax = Math.Max(Math.Max(Math.Abs(mrBarX), Math.Abs(mrBarY)), 1.0) * 0.2;
 
-            // 画 I 图
-            DrawIMRChart(g, r.Left, iTop, r.Width, iHeight, n, mean, uclI, lclI, iMin, iMax, true);
+            // 画 I 图（X、Y 分量各画一条，同坐标系），顺带累计越界点数
+            int ooc = 0;
+            ooc += DrawIMRChart(g, r.Left, iTop, r.Width, iHeight, n,
+                meanX, uclIX, lclIX, iMin, iMax, ComponentX, true);
+            ooc += DrawIMRChart(g, r.Left, iTop, r.Width, iHeight, n,
+                meanY, uclIY, lclIY, iMin, iMax, ComponentY, true);
 
-            // 画 MR 图
-            DrawIMRChart(g, r.Left, mrTop, r.Width, mrHeight, mrCount, mrBar, uclMR, 0, 0, mrMax, false);
+            // 画 MR 图（X、Y 各画一条移动极差）
+            ooc += DrawIMRChart(g, r.Left, mrTop, r.Width, mrHeight, mrCount,
+                mrBarX, uclMrX, 0, 0, mrMax, ComponentX, false);
+            ooc += DrawIMRChart(g, r.Left, mrTop, r.Width, mrHeight, mrCount,
+                mrBarY, uclMrY, 0, 0, mrMax, ComponentY, false);
 
             DrawBorderRect(g, r);
 
             if (_compact) return;
 
             DrawSeqXTicks(g, r, n);
+            g.SmoothingMode = SmoothingMode.None;
             g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
             _sb.Length = 0;
-            _sb.Append("I-MR 控制图 · n=").Append(n)
-               .Append("  Mean=").Append(mean.ToString("0.00"))
-               .Append("  MR̄=").Append(mrBar.ToString("0.00"));
-            DrawHintBottom(g, r, _sb.ToString());
+            _sb.Append("I-MR 分量控制图 · n=").Append(n)
+               .Append("  X̄=").Append(meanX.ToString("0.00"))
+               .Append("  Ȳ=").Append(meanY.ToString("0.00"))
+               .Append("  MR̄x=").Append(mrBarX.ToString("0.00"))
+               .Append("  MR̄y=").Append(mrBarY.ToString("0.00"))
+               .Append("  越界=").Append(ooc);
+            if (n < 25) _sb.Append("（n<25 控制限暂定）");
+            g.DrawString(_sb.ToString(), HintFont, ooc > 0 ? NgBrush[0] : HintBrush,
+                         new RectangleF(r.Left, r.Bottom + 3, r.Width, 18), TickRight);
         }
 
         /// <summary>
-        /// 绘制 I 图或 MR 图的单个子图
+        /// 绘制 I 图或 MR 图的单个子图。component 指定监控 X 或 Y 分量，
+        /// isIChart 明确区分：true = I 图（画分量值，n = 样本数），
+        /// false = MR 图（画相邻移动极差，n = 移动极差个数）。X 用蓝色、Y 用橙色区分。
+        /// 返回越界点数（超出 UCL / LCL），供调用方汇总报警。
+        /// 边框和 Y 轴刻度只在画 X 分量时画一次，否则 X/Y 两次调用会叠印。
         /// </summary>
-        private void DrawIMRChart(Graphics g, int x, int y, int w, int h, int n,
-            double center, double ucl, double lcl, double yMin, double yMax, bool isIChart)
+        private int DrawIMRChart(Graphics g, int x, int y, int w, int h, int n,
+            double center, double ucl, double lcl, double yMin, double yMax, int component, bool isIChart)
         {
+            int ooc = 0;
             g.SmoothingMode = SmoothingMode.None;
             g.PixelOffsetMode = PixelOffsetMode.Half;
 
-            // 背景
-            g.FillRectangle(Brushes.White, x, y, w, h);
+            // 分量颜色：X 蓝、Y 橙（与分量柱状图 XBar/YBar 一致）
+            Color lineColor = component == ComponentX ? XColor : YColor;
+            Brush pointBrush = component == ComponentX ? XLineBrush : YLineBrush;
 
             // 量程再兜一次底：保证分母为正，且所有像素坐标都是有限值、落在绘图区附近
             double span = yMax - yMin;
@@ -507,53 +627,67 @@ namespace VisionClosed
             using (var uclPen = new Pen(NgColor, 1) { DashStyle = DashStyle.Dash })
                 g.DrawLine(uclPen, x, yUCL, x + w, yUCL);
 
-            // LCL 红色虚线（仅 I 图）
-            if (isIChart && lcl > 0)
+            // LCL 红色虚线（仅 I 图；分量可正可负，LCL 恰好为 0 也要画）
+            if (isIChart)
             {
                 using (var lclPen = new Pen(NgColor, 1) { DashStyle = DashStyle.Dash })
                     g.DrawLine(lclPen, x, yLCL, x + w, yLCL);
             }
 
-            // CL 绿色实线
-            using (var clPen = new Pen(OkColor, 1.5F))
+            // CL 实线（分量色，区分 X/Y）
+            using (var clPen = new Pen(lineColor, 1.5F))
                 g.DrawLine(clPen, x, yCL, x + w, yCL);
 
-            // 边框
-            g.DrawRectangle(BorderPen, x, y, w - 1, h - 1);
+            // 边框和 Y 轴刻度只画一次：X、Y 两次调用叠印会让刻度字发粗
+            // I 图去掉最底下那个刻度、MR 图去掉最上面那个，否则两张图交界处两个数字叠在一起
+            if (component == ComponentX)
+            {
+                g.DrawRectangle(BorderPen, x, y, w - 1, h - 1);
+                DrawImrYTicks(g, x, y, h, yMin, yMax, isIChart, isIChart ? false : true);
+            }
 
-            // Y 轴数值刻度（I 图 / MR 图各自量程）
-            DrawImrYTicks(g, x, y, h, yMin, yMax);
-
-            // 数据折线：I 图画偏移距离，MR 图画相邻移动极差
+            // 数据折线：I 图画分量值，MR 图画相邻移动极差
             int raw = isIChart ? n : n + 1;
             if (n > 0 && Count >= raw)
             {
                 g.SmoothingMode = SmoothingMode.AntiAlias;
-                float px = 0, py = 0;
-                bool has = false;
-                double prevD = 0;
-                int plotted = 0;
-                for (int i = 0; i < raw; i++)
+                using (var linePen = new Pen(lineColor, 1.8F))
                 {
-                    int k = _data.RingOf(raw - 1 - i);
-                    double dx = _data.Xs[k], dy = _data.Ys[k];
-                    double d = Math.Sqrt(dx * dx + dy * dy);
-                    if (!isIChart && i == 0) { prevD = d; continue; }
-                    double v = isIChart ? d : Math.Abs(d - prevD);
-                    prevD = d;
+                    float px = 0, py = 0;
+                    bool has = false;
+                    double prevV = 0;
+                    int plotted = 0;
+                    for (int i = 0; i < raw; i++)
+                    {
+                        int k = _data.RingOf(raw - 1 - i);
+                        double v = component == ComponentX ? _data.Xs[k] : _data.Ys[k];
+                        if (!isIChart && i == 0) { prevV = v; continue; }
+                        if (!isIChart) { double t = v; v = Math.Abs(v - prevV); prevV = t; }
 
-                    float vx = n <= 1 ? x + w - 1
-                        : (float)(x + (double)plotted / (n - 1) * (w - 1));
-                    float vy = MapImrY(v, y, h, yMin, span);
-                    if (has) g.DrawLine(OkLinePen, px, py, vx, vy);
-                    g.FillEllipse(OkBrush[0], vx - 2F, vy - 2F, 4F, 4F);
-                    px = vx; py = vy; has = true; plotted++;
+                        float vx = n <= 1 ? x + w - 1
+                            : (float)(x + (double)plotted / (n - 1) * (w - 1));
+                        float vy = MapImrY(v, y, h, yMin, span);
+                        if (has) g.DrawLine(linePen, px, py, vx, vy);
+
+                        // 越出控制限的点标红加大：SPC 图的价值就在这一眼
+                        bool beyond = v > ucl + 1e-9 || (isIChart && v < lcl - 1e-9);
+                        if (beyond)
+                        {
+                            ooc++;
+                            g.FillEllipse(NgBrush[0], vx - 3F, vy - 3F, 6F, 6F);
+                        }
+                        else
+                        {
+                            g.FillEllipse(pointBrush, vx - 2F, vy - 2F, 4F, 4F);
+                        }
+                        px = vx; py = vy; has = true; plotted++;
+                    }
                 }
                 g.SmoothingMode = SmoothingMode.None;
             }
 
-            // 标签（非紧凑模式）
-            if (!_compact)
+            // 标签（非紧凑模式）：只给第一条分量（X）标 UCL/CL/LCL，避免 X/Y 重叠
+            if (!_compact && component == ComponentX)
             {
                 g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
                 _sb.Length = 0;
@@ -564,13 +698,15 @@ namespace VisionClosed
                 _sb.Append("CL=").Append(center.ToString("0.00"));
                 g.DrawString(_sb.ToString(), CaptionFont, OkBrush[0], x + 4, yCL - 12);
 
-                if (isIChart && lcl > 0)
+                if (isIChart)
                 {
                     _sb.Length = 0;
                     _sb.Append("LCL=").Append(lcl.ToString("0.00"));
                     g.DrawString(_sb.ToString(), CaptionFont, NgBrush[0], x + 4, yLCL + 2);
                 }
             }
+
+            return ooc;
         }
 
         /// <summary>数值 → 像素 Y，钳到绘图区附近，杜绝 NaN / Infinity 传进 GDI+。</summary>
@@ -613,36 +749,42 @@ namespace VisionClosed
             int offY = top + (side - used) / 2;
 
             Array.Clear(_heat, 0, _heat.Length);
+            Array.Clear(_heatNg, 0, _heatNg.Length);
 
             int max = 0;
             int total = Count;
+            int dropped = 0;
             double span = 2 * _range;
+            double tol2 = _tol * _tol;
             for (int i = 0; i < total; i++)
             {
                 int k = _data.RingOf(i);
                 int col = (int)Math.Floor((_data.Xs[k] + _range) / span * HeatCells);
                 int row = (int)Math.Floor((_range - _data.Ys[k]) / span * HeatCells);
-                if (col < 0 || col >= HeatCells || row < 0 || row >= HeatCells) continue;
+                if (col < 0 || col >= HeatCells || row < 0 || row >= HeatCells) { dropped++; continue; }
                 int idx = row * HeatCells + col;
                 int c = ++_heat[idx];
                 if (c > max) max = c;
+                double dx = _data.Xs[k], dy = _data.Ys[k];
+                if (dx * dx + dy * dy > tol2) _heatNg[idx]++;
             }
 
             g.SmoothingMode = SmoothingMode.None;
 
             if (max > 0)
             {
-                double tol2 = _tol * _tol;
                 for (int row = 0; row < HeatCells; row++)
                 {
                     for (int col = 0; col < HeatCells; col++)
                     {
-                        int c = _heat[row * HeatCells + col];
+                        int idx = row * HeatCells + col;
+                        int c = _heat[idx];
                         if (c == 0) continue;
 
-                        double dx = (col + 0.5) / HeatCells * span - _range;
-                        double dy = _range - (row + 0.5) / HeatCells * span;
-                        Color b = (dx * dx + dy * dy) <= tol2 ? OkColor : NgColor;
+                        // 按格内 NG 占比在绿→红之间插值：跨界格子不再因为「中心点在圆内」
+                        // 整格涂成绿色，把真实的不良点掩盖掉
+                        double ngFrac = (double)_heatNg[idx] / c;
+                        Color b = Blend(OkColor, NgColor, ngFrac);
 
                         int alpha = 40 + (int)(195.0 * c / max);
                         if (alpha > 235) alpha = 235;
@@ -676,6 +818,7 @@ namespace VisionClosed
 
             _sb.Length = 0;
             _sb.Append("落点密度 · 样本 ").Append(total).Append(" · 最密 ").Append(max);
+            if (dropped > 0) _sb.Append(" · 超范围 ").Append(dropped).Append(" 点未显示");
             DrawHintPlate(g, _sb.ToString(), bottomRight: true);
         }
 
@@ -747,7 +890,8 @@ namespace VisionClosed
                 float y = zeroCentered ? ValueToY(r, v, range) : ValueToY0(r, v, range);
                 if (y < r.Top - 1 || y > r.Bottom + 1) continue;
                 _sb.Length = 0;
-                _sb.Append(((int)Math.Round(v)).ToString());
+                //步长小于 1 时刻度带小数（0.1 级量程），标签不能再取整，否则 0.5 全显示成 0
+                _sb.Append(v.ToString(step < 1 ? "0.##" : "0.#"));
                 float ly = y - 8;
                 if (ly > r.Bottom - 26) ly = r.Bottom - 26;   //给底边那行 X 轴数值让位
                 g.DrawString(_sb.ToString(), TickFont, TickBrush,
@@ -785,8 +929,12 @@ namespace VisionClosed
             }
         }
 
-        /// <summary>I-MR 子图左侧 Y 轴数值刻度（0 / ¼ / ½ / ¾ / 满量程）</summary>
-        private void DrawImrYTicks(Graphics g, int x, int y, int h, double yMin, double yMax)
+        /// <summary>
+        /// I-MR 子图左侧 Y 轴数值刻度（0 / ¼ / ½ / ¾ / 满量程）。
+        /// skipFirst / skipLast 用来消掉 I 图底部与 MR 图顶部撞在一起的那个刻度。
+        /// </summary>
+        private void DrawImrYTicks(Graphics g, int x, int y, int h, double yMin, double yMax,
+                                   bool skipFirst = false, bool skipLast = false)
         {
             if (_compact) return;
             g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
@@ -794,6 +942,8 @@ namespace VisionClosed
             if (!(span > 1e-9)) return;
             for (int i = 0; i <= 4; i++)
             {
+                if (i == 0 && skipFirst) continue;
+                if (i == 4 && skipLast) continue;
                 double v = yMin + span * i / 4.0;
                 float py = MapImrY(v, y, h, yMin, span);
                 _sb.Length = 0;
@@ -823,12 +973,19 @@ namespace VisionClosed
             g.DrawString("Y", TickFont, YLineBrush, x + 67, y - 2);
         }
 
-        /// <summary>直角坐标图：说明文字放绘图区下方空白里，右对齐免得压住左下角刻度</summary>
+        /// <summary>
+        /// 直角坐标图：说明文字放绘图区下方空白里，右对齐。
+        /// 先垫一块白底再写字 —— 说明文字一长就会压到右边最后几个帧号上。
+        /// </summary>
         private void DrawHintBottom(Graphics g, Rectangle r, string text)
         {
             g.SmoothingMode = SmoothingMode.None;
             g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
-            g.DrawString(text, HintFont, HintBrush, new RectangleF(r.Left, r.Bottom + 3, r.Width, 18), TickRight);
+            float w = g.MeasureString(text, HintFont).Width;
+            float x = r.Right - w;
+            g.FillRectangle(HintPlateBrush, x - 3, r.Bottom, w + 6, HintFont.Height + 6);
+            g.DrawString(text, HintFont, HintBrush,
+                         new RectangleF(r.Left, r.Bottom + 3, r.Width, 18), TickRight);
         }
 
         /// <summary>
@@ -846,6 +1003,16 @@ namespace VisionClosed
             float y = bottomRight ? ClientSize.Height - 46 : 5;
             g.FillRectangle(HintPlateBrush, x, y, w + 10, 19);
             g.DrawString(text, HintFont, HintBrush, x + 5, y + 2);
+        }
+
+        /// <summary>两色按 t（0..1）线性插值，用于热力图绿→红过渡</summary>
+        private static Color Blend(Color a, Color b, double t)
+        {
+            if (t < 0) t = 0; else if (t > 1) t = 1;
+            return Color.FromArgb(
+                (int)Math.Round(a.R + (b.R - a.R) * t),
+                (int)Math.Round(a.G + (b.G - a.G) * t),
+                (int)Math.Round(a.B + (b.B - a.B) * t));
         }
 
         /// <summary>半高 ±range 映射到 r.Bottom..r.Top</summary>
@@ -872,7 +1039,7 @@ namespace VisionClosed
         private static double PickNiceStep(double range, int pixels)
         {
             double per = pixels / (2.0 * range);
-            double[] cand = { 1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 5000 };
+            double[] cand = { 0.1, 0.2, 0.25, 0.5, 1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 5000 };
             for (int i = 0; i < cand.Length; i++)
             {
                 if (cand[i] > range) break;

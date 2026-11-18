@@ -28,7 +28,25 @@ namespace VisionClosed
             _logPath = "./Data/Log.log";
             InitializeComponent();
             this.Dock = DockStyle.Fill;
+            richTextBox1.ForeColor = LogForeColor;
             _logAct = LogMsg;
+        }
+
+        /// <summary>按背景明暗给出默认文字色：浅底黑字、深底浅字。</summary>
+        private Color LogForeColor =>
+            Luminance(richTextBox1.BackColor) < 128 ? Color.Gainsboro : Color.Black;
+
+        private static int Luminance(Color c) => (c.R * 299 + c.G * 587 + c.B * 114) / 1000;
+
+        /// <summary>
+        /// 传入的颜色若和背景太接近（例如白底上的 LightGray），回退成默认文字色，
+        /// 避免日志"输出了却看不见"。语义色（红/绿等）对比度够时原样保留。
+        /// </summary>
+        private Color EnsureReadable(Color c)
+        {
+            if (c == default) return LogForeColor;
+            int back = Luminance(richTextBox1.BackColor);
+            return Math.Abs(Luminance(c) - back) < 80 ? LogForeColor : c;
         }
 
 
@@ -83,7 +101,7 @@ namespace VisionClosed
 
             // 添加新日志（保留格式）
             this.richTextBox1.SelectionStart = this.richTextBox1.TextLength;
-            this.richTextBox1.SelectionColor = color == default ? System.Drawing.Color.Black : color;
+            this.richTextBox1.SelectionColor = EnsureReadable(color);
             string logmsg = $"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff} ▶ {msg}{Environment.NewLine}";
             this.richTextBox1.AppendText(logmsg);
             this.richTextBox1.ScrollToCaret();

@@ -25,10 +25,15 @@ namespace VisionClosed
     /// </summary>
     public partial class OffsetChart : Control
     {
+        // I-MR 控制图监控的分量：0 = X，1 = Y
+        private const int ComponentX = 0;
+        private const int ComponentY = 1;
+
         private const int ScatterShown = 20;    //散点只画最近 20 个，和 VisionClosed 一致
+        private const int AvgShown = 6;         //散点叠加的补偿点个数（最近 6 批）
         private const int TrendShown = 60;      //趋势画最近 60 帧
         private const int BarShown = 12;        //柱状画最近 12 帧
-        private const int CpkBins = 20;         //CPK 直方图格数
+        private const int CpkBins = 30;         //CPK 直方图最大格数（实际按样本量取 5..30）
         private const int HeatCells = 50;       //热力网格边长（格数），固定 50×50 细粒度
         private const double GridStep = 10.0;   //散点图每 10 一格
 
@@ -69,10 +74,14 @@ namespace VisionClosed
         private static readonly Brush TolBandBrush = new SolidBrush(Color.FromArgb(40, 34, 153, 95));
         private static readonly Brush TolFillBrush = new SolidBrush(Color.FromArgb(30, 34, 153, 95));  // 判定范围内填充
         private static readonly Brush NgBandBrush = new SolidBrush(Color.FromArgb(18, NgColor));
-        private static readonly Brush HintPlateBrush = new SolidBrush(Color.FromArgb(205, 255, 255, 255));
+        // 文字底板：压在曲线/格线上保证可读。必须在 240 以上，低了（205）红线会透上来变成脏字
+        private static readonly Brush HintPlateBrush = new SolidBrush(Color.FromArgb(240, 255, 255, 255));
         private static readonly Brush HintBrush = new SolidBrush(Color.FromArgb(140, 140, 140));
         private static readonly Brush TolTextBrush = new SolidBrush(Color.FromArgb(170, 140, 40));
         private static readonly Pen PickPen = new Pen(Color.FromArgb(240, 180, 0), 2F);
+        private static readonly Pen CompPen = new Pen(Color.FromArgb(196, 146, 0), 2F);            //补偿点：最新一批
+        private static readonly Pen CompFadePen = new Pen(Color.FromArgb(140, 196, 146, 0), 1F);   //补偿点：历史批次
+        private static readonly Brush CompTextBrush = new SolidBrush(Color.FromArgb(150, 110, 0));
 
         private static readonly Font TickFont = new Font("微软雅黑", 8F, FontStyle.Bold);
         private static readonly Brush TickBrush = new SolidBrush(Color.FromArgb(90, 90, 90));
@@ -82,10 +91,11 @@ namespace VisionClosed
         private static readonly StringFormat TickLeft = MakeTickFormat(StringAlignment.Near);
         private static readonly StringFormat TickCenter = MakeTickFormat(StringAlignment.Center);
         private static readonly StringFormat TickRight = MakeTickFormat(StringAlignment.Far);
-        private static readonly double[] TickSteps = { 10, 20, 25, 50, 100 };
+        private static readonly double[] TickSteps = { 0.1, 0.2, 0.25, 0.5, 1, 2, 5, 10, 20, 25, 50, 100 };
 
         private OffsetData _data;
         private readonly int[] _heat = new int[HeatCells * HeatCells];
+        private readonly int[] _heatNg = new int[HeatCells * HeatCells];   //每格里的 NG 数，用来按占比着色
         private readonly SolidBrush _heatBrush = new SolidBrush(Color.White);
         private readonly int[] _cpkHist = new int[CpkBins];   //CPK 直方图计数，复用避免每帧分配
 
@@ -148,7 +158,8 @@ namespace VisionClosed
             get { return _range; }
             set
             {
-                double v = value < 10 ? 10 : value;
+                //下限 0.1：实际偏移量小时（0.x 量级）坐标轴刻度才能到 0.1 级
+                double v = value < 0.1 ? 0.1 : value;
                 if (Math.Abs(v - _range) < 1e-9) return;
                 _range = v;
                 Invalidate();
@@ -353,7 +364,8 @@ namespace VisionClosed
             {
                 double v = -_range + i * step;
                 _sb.Length = 0;
-                _sb.Append(((int)Math.Round(v)).ToString());
+                //步长小于 1 时刻度带小数（0.1 级量程），标签不能再取整
+                _sb.Append(v.ToString(step < 1 ? "0.##" : "0.#"));
                 string s = _sb.ToString();
                 bool zero = Math.Abs(v) < 1e-6;
 
@@ -371,7 +383,11 @@ namespace VisionClosed
             }
         }
 
-        /// <summary>判定圆 + 渐隐轨迹 + 点 + 均值空心圈 + 最新点标注</summary>
+        /// <summary>
+        /// 判定圆 + 渐隐轨迹 + 点 + 补偿点（金圈） + 最新点标注。
+        /// 超出显示范围的点钳到绘图区边缘，并在右上角标出界点数 ——
+        /// 既不让点压到刻度标签上，也不让「看不见就当没有」。
+        /// </summary>
         private void DrawScatterPoints(Graphics g)
         {
             int side = _plotSide;
@@ -379,6 +395,8 @@ namespace VisionClosed
             double cx = _plotLeft + side * 0.5;
             double cy = _plotTop + side * 0.5;
             double tol2 = _tol * _tol;
+            int left = _plotLeft, top = _plotTop;
+            int right = _plotLeft + side - 1, bottom = _plotTop + side - 1;
 
             SmoothingMode oldSm = g.SmoothingMode;
             g.SmoothingMode = SmoothingMode.AntiAlias;
@@ -394,6 +412,7 @@ namespace VisionClosed
             int total = _data == null ? 0 : _data.Count;
             int n = total < ScatterShown ? total : ScatterShown;
             int frame = _data == null ? 0 : _data.Frame;
+            int outside = 0;
 
             int prevX = 0, prevY = 0;
             bool hasPrev = false;
@@ -404,8 +423,12 @@ namespace VisionClosed
             {
                 int k = _data.RingOf(n - 1 - i);   //从最老画到最新
                 double dx = _data.Xs[k], dy = _data.Ys[k];
-                int x = (int)Math.Round(cx + dx * per);
-                int y = (int)Math.Round(cy - dy * per);
+
+                double px = cx + dx * per;
+                double py = cy - dy * per;
+                if (px < left || px > right || py < top || py > bottom) outside++;
+                int x = (int)Math.Round(Clamp(px, left, right));
+                int y = (int)Math.Round(Clamp(py, top, bottom));
 
                 int age = frame - _data.Born[k];
                 if (age < 0) age = 0;
@@ -421,19 +444,94 @@ namespace VisionClosed
                 lastX = x; lastY = y; lastOk = ok;
             }
 
+            //补偿点：金圈落在图上的位置就是本批实际要下发的补偿值
+            DrawCompPoints(g, cx, cy, per, left, top, right, bottom);
+
+            g.SmoothingMode = SmoothingMode.None;
+            if (_compact) { g.SmoothingMode = oldSm; return; }
+
             //最新点标注
-            if (n > 0 && !_compact)
+            if (n > 0)
             {
+                g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
                 _sb.Length = 0;
                 _sb.Append("最新 #").Append(frame);
                 float tx = lastX + 8F;
                 float ty = lastY - 20F;
-                if (tx > _plotLeft + side - 48) tx = _plotLeft + side - 48;
-                if (ty < _plotTop) ty = _plotTop;
+                if (tx > right - 48) tx = right - 48;
+                if (ty < top) ty = top;
                 g.DrawString(_sb.ToString(), LastFont, lastOk ? OkBrush[0] : NgBrush[0], tx, ty);
             }
 
+            //出界点数：钳边之后必须告诉操作工「还有多少点在图外」
+            if (outside > 0)
+            {
+                g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
+                _sb.Length = 0;
+                _sb.Append("出界 ").Append(outside).Append(" 点");
+                g.DrawString(_sb.ToString(), CaptionFont, NgBrush[0],
+                             new RectangleF(right - 62, top + 2, 60, 16), TickRight);
+            }
+
             g.SmoothingMode = oldSm;
+        }
+
+        /// <summary>
+        /// 叠加补偿点（最近 AvgShown 批）：金圈空心，最新一批加十字准线并标注数值。
+        /// 之前这套数据只存不画，操作工看不到补偿到底落在哪，等于闭环没法目视确认。
+        /// </summary>
+        private void DrawCompPoints(Graphics g, double cx, double cy, double per,
+                                    int left, int top, int right, int bottom)
+        {
+            if (_data == null) return;
+            int ac = _data.AvgCount;
+            if (ac <= 0) return;
+
+            int shown = ac < AvgShown ? ac : AvgShown;
+            float nx = 0, ny = 0;
+            for (int i = shown - 1; i >= 0; i--)     //先画老的，最新的压在最上面
+            {
+                int k = _data.AvgRingOf(i);
+                double ax = _data.AvgXs[k], ay = _data.AvgYs[k];
+                float x = (float)Clamp(cx + ax * per, left + 2, right - 2);
+                float y = (float)Clamp(cy - ay * per, top + 2, bottom - 2);
+
+                bool newest = i == 0;
+                float rad = newest ? 6F : 3F;
+                g.DrawEllipse(newest ? CompPen : CompFadePen, x - rad, y - rad, rad * 2F, rad * 2F);
+                if (newest) { nx = x; ny = y; }
+            }
+
+            //十字准线，值和点分得清
+            g.DrawLine(CompPen, nx - 11F, ny, nx - 6F, ny);
+            g.DrawLine(CompPen, nx + 6F, ny, nx + 11F, ny);
+            g.DrawLine(CompPen, nx, ny - 11F, nx, ny - 6F);
+            g.DrawLine(CompPen, nx, ny + 6F, nx, ny + 11F);
+
+            if (_compact) return;
+
+            int kNew = _data.AvgRingOf(0);
+            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
+            _sb.Length = 0;
+            _sb.Append("补偿 (")
+               .Append(_data.AvgXs[kNew].ToString("0.00")).Append(", ")
+               .Append(_data.AvgYs[kNew].ToString("0.00")).Append(")");
+            string label = _sb.ToString();
+            float w = g.MeasureString(label, CaptionFont).Width;
+            float tx = nx + 13F;
+            float ty = ny + 4F;
+            if (tx + w > right - 2) tx = nx - 13F - w;
+            if (tx < left + 2) tx = left + 2;
+            if (ty > bottom - 16) ty = bottom - 16;
+            if (ty < top + 2) ty = top + 2;
+            // 白底片：补偿标签常压在轨迹线上，不打底看不清
+            g.FillRectangle(HintPlateBrush, tx - 2, ty - 1, w + 4, CaptionFont.Height + 2);
+            g.DrawString(label, CaptionFont, CompTextBrush, tx, ty);
+        }
+
+        private static double Clamp(double v, double lo, double hi)
+        {
+            return v < lo ? lo : (v > hi ? hi : v);
         }
 
         /// <summary>淡化表的最大年龄下标（= 散点显示窗口长度）</summary>
