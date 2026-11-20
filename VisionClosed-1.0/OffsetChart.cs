@@ -9,8 +9,8 @@ namespace VisionClosed
     /// <summary>图表形式</summary>
     public enum ChartMode
     {
-        Scatter = 0,    //十字散点 + 判定圆（与 VisionClosed 一致）
-        Cpk = 1,        //偏移距离直方图 + 正态拟合 + 过程能力指数（单边规格 USL=判定半径）
+        Scatter = 0,    //十字散点 + 判定公差框（X/Y 各自上下限）
+        Cpk = 1,        //偏移距离直方图 + 正态拟合 + 过程能力指数（单边规格 USL=等效规格半径）
         TrendR = 2,     //偏移距离随时间 + 容差线
         Bars = 3,       //最近若干帧分量柱
         IMR = 4,        //I-MR 控制图（单值 - 移动极差，SPC 标准）
@@ -20,7 +20,7 @@ namespace VisionClosed
     /// <summary>
     /// 偏移图，六种画法共用一份 OffsetData。全部 GDI+ 自绘，不用 MS Chart。
     /// 散点模式照搬 VisionClosed 的 UserControl_OffsetChart：正方形绘图区、每 10 一格虚线、
-    /// 金黄十字基准轴、轴内刻度、半透明黄判定圆、年龄淡化点、均值空心圈。
+    /// 金黄十字基准轴、轴内刻度、半透明黄判定公差框、年龄淡化点、均值空心圈。
     /// 同一份数据可以同时喂给左边大图和右边小预览图（Compact = 不画文字）。
     /// </summary>
     public partial class OffsetChart : Control
@@ -59,6 +59,8 @@ namespace VisionClosed
         private static readonly Pen BorderPen = BuildDashPen(Color.FromArgb(120, 120, 120));
         private static readonly Pen CirclePen = BuildCirclePen();
         private static readonly Pen TolPen = BuildDashPen(Color.FromArgb(34, 153, 95));
+        private static readonly Pen XSpecPen = BuildDashPen(XColor);         //分量柱状：X 范围参考线
+        private static readonly Pen YSpecPen = BuildDashPen(YColor);         //分量柱状：Y 范围参考线
         private static readonly Pen UslPen = BuildDashPen(NgColor);           //CPK 规格上限线
         private static readonly Brush CpkOkBrush = new SolidBrush(Color.FromArgb(140, OkColor));
         private static readonly Brush CpkNgBrush = new SolidBrush(Color.FromArgb(140, NgColor));
@@ -106,6 +108,9 @@ namespace VisionClosed
         private readonly System.Text.StringBuilder _sb = new System.Text.StringBuilder(64);
 
         private double _tol = 10.0;
+
+        // 判定公差框（偏移域，相机原始值减基准后）：OK/NG 按 X/Y 各自上下限的矩形判
+        private double _xmin = double.NaN, _xmax = double.NaN, _ymin = double.NaN, _ymax = double.NaN;
         private double _range = 100.0;
         private ChartMode _mode = ChartMode.Scatter;
         private bool _compact;
@@ -122,7 +127,28 @@ namespace VisionClosed
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
                      ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
             BackColor = Color.White;
-            _heat = new int[HeatCells * HeatCells];
+        }
+
+        /// <summary>VC_SHOT 调试用：当前坐标映射与刻度步长快照（临时）</summary>
+        internal string DebugAxisText()
+        {
+            double per = _plotSide / (2.0 * _range);
+            double step = PickTickStep(per);
+            int ac = _data == null ? 0 : _data.AvgCount;
+            double ax = 0, ay = 0;
+            if (ac > 0)
+            {
+                int k = _data.AvgRingOf(0);
+                ax = _data.AvgXs[k]; ay = _data.AvgYs[k];
+            }
+            double cx = _plotLeft + _plotSide * 0.5, cy = _plotTop + _plotSide * 0.5;
+            return "mode=" + _mode + " client=" + ClientSize.Width + "x" + ClientSize.Height
+                 + " plotLeft=" + _plotLeft + " plotTop=" + _plotTop + " side=" + _plotSide
+                 + " range=" + _range.ToString("0.###") + " per=" + per.ToString("0.###")
+                 + " tickStep=" + step.ToString("0.##")
+                 + " avg#" + ac + "=(" + ax.ToString("0.000") + "," + ay.ToString("0.000") + ")"
+                 + " avgPx=(" + (cx + ax * per).ToString("0.#") + "," + (cy - ay * per).ToString("0.#") + ")"
+                 + " center=(" + cx.ToString("0.#") + "," + cy.ToString("0.#") + ")";
         }
 
         /// <summary>数据源，换源时自动解绑旧事件</summary>
@@ -139,18 +165,30 @@ namespace VisionClosed
             }
         }
 
-        /// <summary>判定半径（数据单位），到中心距离 ≤ 它判 OK</summary>
-        public double Tolerance
+        /// <summary>
+        /// 判定公差框（偏移域）：X ∈ [xmin, xmax]、Y ∈ [ymin, ymax]，减基准后的真实偏移坐标。
+        /// 散点图按它画公差框并给点着色；CPK / 距离趋势 / 热力用最远角等效半径 _tol 画规格线。
+        /// </summary>
+        public void SetRangeBox(double xmin, double xmax, double ymin, double ymax)
         {
-            get { return _tol; }
-            set
-            {
-                double v = value <= 0 ? 10 : value;
-                if (Math.Abs(v - _tol) < 1e-9) return;
-                _tol = v;
-                Invalidate();
-            }
+            if (xmin == _xmin && xmax == _xmax && ymin == _ymin && ymax == _ymax) return;
+            _xmin = xmin; _xmax = xmax; _ymin = ymin; _ymax = ymax;
+            // 等效规格半径 = 公差框最远角的模长：CPK / 距离趋势 / 分量柱状 / 热力的规格线跟随判定范围，
+            // 不再有独立的「判定半径」参数（2026-11-18 判定改用基准值 + X/Y 范围后删）
+            double xf = Math.Max(Math.Abs(xmin), Math.Abs(xmax));
+            double yf = Math.Max(Math.Abs(ymin), Math.Abs(ymax));
+            _tol = Math.Sqrt(xf * xf + yf * yf);
+            Invalidate();
         }
+
+        /// <summary>散点图判定（偏移域）：在公差框内算 OK</summary>
+        private bool InBox(double dx, double dy)
+        {
+            if (double.IsNaN(_xmin) || double.IsNaN(_ymin))
+                return (dx * dx + dy * dy) <= _tol * _tol;
+            return dx >= _xmin && dx <= _xmax && dy >= _ymin && dy <= _ymax;
+        }
+
 
         /// <summary>显示范围（±），默认 100</summary>
         public double DisplayRange
@@ -257,12 +295,16 @@ namespace VisionClosed
             }
         }
 
-        /// <summary>大图顶部一行简介，画在绘图区上方的空白带里，不压住图</summary>
+        /// <summary>大图顶部一行简介。下移到顶端刻度（Y=100 画在 top+1..top+17）下方并垫白底片，
+        /// 否则「100」会和简介第一个字叠在一起</summary>
         private void DrawHintTop(Graphics g)
         {
             g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
+            float w = g.MeasureString(_hintText, HintFont).Width;
+            float y = Math.Max(20, _plotTop + 20);
+            g.FillRectangle(HintPlateBrush, 6, y - 1, w + 10, HintFont.Height + 4);
             g.DrawString(_hintText, HintFont, HintBrush,
-                         new RectangleF(8, 3, ClientSize.Width - 16, 22), TickLeft);
+                         new RectangleF(8, y, ClientSize.Width - 16, 22), TickLeft);
         }
 
         private void DrawCaption(Graphics g)
@@ -286,7 +328,7 @@ namespace VisionClosed
             side -= (side % 2);   //偶数边长，中心点落在整像素上
 
             _plotSide = side;
-            _plotLeft = _compact ? (ClientSize.Width - side) / 2 : 1;   //小图居中，大图贴左
+            _plotLeft = (ClientSize.Width - side) / 2;   //大小图都水平居中，窗口拉宽时两侧留白对称
             _plotTop = (ClientSize.Height - side) / 2;  //上下顶满；高度有富余时居中
 
             DrawGrid(g);
@@ -369,22 +411,23 @@ namespace VisionClosed
                 string s = _sb.ToString();
                 bool zero = Math.Abs(v) < 1e-6;
 
+                //端点与 Y 列用 60 宽的盒：42 装不下「-100」四个字符，GDI+ 会把最后一个 0 修剪掉
                 int px = left + (int)Math.Round(per * (_range + v));
-                if (i == 0) Txt(g, s, left + 2, yX, 42, TickLeft);
-                else if (i == n * 2) Txt(g, s, right - 44, yX, 42, TickRight);
+                if (i == 0) Txt(g, s, left + 2, yX, 60, TickLeft);
+                else if (i == n * 2) Txt(g, s, right - 62, yX, 60, TickRight);
                 else Txt(g, s, px - 21 - (zero ? 9 : 0), yX, 42, TickCenter);
 
-                if (i == n * 2) Txt(g, s, left + 3, top + 1, 42, TickLeft);
+                if (i == n * 2) Txt(g, s, left + 3, top + 1, 60, TickLeft);
                 else if (i > 0)
                 {
                     int py = top + (int)Math.Round(per * (_range - v));
-                    Txt(g, s, left + 3, py - 9 - (zero ? 9 : 0), 42, TickLeft);
+                    Txt(g, s, left + 3, py - 9 - (zero ? 9 : 0), 60, TickLeft);
                 }
             }
         }
 
         /// <summary>
-        /// 判定圆 + 渐隐轨迹 + 点 + 补偿点（金圈） + 最新点标注。
+        /// 判定公差框（矩形：X/Y 各自上下限，减基准后的偏移域） + 渐隐轨迹 + 点 + 补偿点（金圈） + 最新点标注。
         /// 超出显示范围的点钳到绘图区边缘，并在右上角标出界点数 ——
         /// 既不让点压到刻度标签上，也不让「看不见就当没有」。
         /// </summary>
@@ -394,19 +437,25 @@ namespace VisionClosed
             double per = side / (2.0 * _range);
             double cx = _plotLeft + side * 0.5;
             double cy = _plotTop + side * 0.5;
-            double tol2 = _tol * _tol;
             int left = _plotLeft, top = _plotTop;
             int right = _plotLeft + side - 1, bottom = _plotTop + side - 1;
 
             SmoothingMode oldSm = g.SmoothingMode;
             g.SmoothingMode = SmoothingMode.AntiAlias;
 
-            //判定圆填充
-            int r = (int)Math.Round(_tol * per);
-            if (r > 0)
+            //判定公差框（矩形：X/Y 各自上下限，即基准值 + X/Y 范围换算到偏移域）
+            double xmin = double.IsNaN(_xmin) ? -_tol : _xmin;
+            double xmax = double.IsNaN(_xmax) ? _tol : _xmax;
+            double ymin = double.IsNaN(_ymin) ? -_tol : _ymin;
+            double ymax = double.IsNaN(_ymax) ? _tol : _ymax;
+            int bxL = (int)Math.Round(cx + xmin * per);
+            int bxR = (int)Math.Round(cx + xmax * per);
+            int byT = (int)Math.Round(cy - ymax * per);
+            int byB = (int)Math.Round(cy - ymin * per);
+            if (bxR > bxL && byB > byT)
             {
-                g.FillEllipse(TolFillBrush, (float)(cx - r), (float)(cy - r), r * 2F, r * 2F);
-                g.DrawEllipse(CirclePen, (float)(cx - r), (float)(cy - r), r * 2F, r * 2F);
+                g.FillRectangle(TolFillBrush, bxL, byT, bxR - bxL, byB - byT);
+                g.DrawRectangle(CirclePen, bxL, byT, bxR - bxL, byB - byT);
             }
 
             int total = _data == null ? 0 : _data.Count;
@@ -433,7 +482,7 @@ namespace VisionClosed
                 int age = frame - _data.Born[k];
                 if (age < 0) age = 0;
                 else if (age > MaxAge) age = MaxAge;
-                bool ok = (dx * dx + dy * dy) <= tol2;
+                bool ok = InBox(dx, dy);
 
                 if (hasPrev) g.DrawLine(ok ? OkPen[age] : NgPen[age], prevX, prevY, x, y);
                 prevX = x; prevY = y; hasPrev = true;
@@ -463,14 +512,18 @@ namespace VisionClosed
                 g.DrawString(_sb.ToString(), LastFont, lastOk ? OkBrush[0] : NgBrush[0], tx, ty);
             }
 
-            //出界点数：钳边之后必须告诉操作工「还有多少点在图外」
+            //出界点数：钳边之后必须告诉操作工「还有多少点在图外」。
+            //宽度按文字实测，右缘贴绘图区内侧；数字多也不会被截断（之前写死 60px 会截成「…界 2」）
             if (outside > 0)
             {
                 g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
                 _sb.Length = 0;
                 _sb.Append("出界 ").Append(outside).Append(" 点");
-                g.DrawString(_sb.ToString(), CaptionFont, NgBrush[0],
-                             new RectangleF(right - 62, top + 2, 60, 16), TickRight);
+                string txt = _sb.ToString();
+                SizeF tsz = g.MeasureString(txt, CaptionFont);
+                float lx = right - 2 - tsz.Width;
+                if (lx < left + 2) lx = left + 2;
+                g.DrawString(txt, CaptionFont, NgBrush[0], lx, top + 2);
             }
 
             g.SmoothingMode = oldSm;
@@ -539,12 +592,13 @@ namespace VisionClosed
 
         private double PickTickStep(double per)
         {
+            //48 = 刻度标签盒宽 42 + 间隙 6。34 的旧阈值会让相邻标签叠字（-100/-90 挤成 -1090）
             for (int i = 0; i < TickSteps.Length; i++)
             {
                 double s = TickSteps[i];
                 if (s > _range) break;
                 if (Math.Abs(_range / s - Math.Round(_range / s)) > 1e-6) continue;
-                if (s * per >= 34) return s;
+                if (s * per >= 48) return s;
             }
             return _range;
         }

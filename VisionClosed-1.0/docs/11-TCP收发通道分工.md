@@ -49,7 +49,13 @@
 
 ## 注意事项
 
-- `CommTool.dll` 未改动：本机 `E:\VisionDiscovery_1.0\CommTool` 源码是旧版
-  （无 `GetShared`/`EnsureAutoStarted`），重编会把 VisionClosed 编挂，不要用那份源码覆盖 `libs\`
+- `CommTool.dll` 源码：**正确源码在 `E:\CommTool`**（git 73e655e 起，含 `GetShared`/`EnsureAutoStarted`）。
+  2026-11-18 改动「**面板隐藏（关窗=Hide）时不刷收包 UI**」：机制集中在
+  `Services/UiHelper.cs` 新增的 `UiIfVisible(Control, Action)`（调用线程先快速过滤隐藏态、
+  UI 线程内二次确认防竞态），`Pages/TcpServerPage.cs` / `Pages/TcpClientPage.cs` 的
+  `OnDataReceived` UI 回调已改用它。面板开着（调试中）就正常刷日志；隐藏时整段跳过。
+  改后重编 Release 并把 `bin\Release\net8.0-windows\CommTool.dll` 覆盖到 VisionClosed `libs\`。
+  **别用 `E:\VisionDiscovery_1.0\CommTool` 那份旧源码**（无 `GetShared`/`EnsureAutoStarted`，重编会把 VisionClosed 编挂）
+- 面板隐藏只省日志 UI 开销；数据分发走 `CommRegistry.NotifyReceived`，与面板可见与否无关，主界面照常收数（实测 5 帧全进）
 - 机械手臂侧需开启 TCP 服务并让 VisionClosed 的 TCP客户端 页能连上（IP + 端口）
 - 若 TCP客户端 断开重连（自动重连成功后会重新 Register），无需在 VisionClosed 侧做任何操作

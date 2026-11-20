@@ -36,6 +36,17 @@ namespace VisionClosed
         private Point2Df _lastFiltered;
         private bool _lastFilteredValid;
 
+        // ── 角度通道：与 X/Y 完全同构的标量补偿（同批次、同方法、同参数语义）。
+        // 收到的角度是实测值，永远正常参与计算；
+        // 判定联动：XY 判 NG 的帧角度用 NaN 占位——帧照常占批次名额（与 XY 批次同帧完成），
+        // 批内剔除不参与计算；算出的角度补偿值发不发由「发送角度补偿」勾选控制。──
+        private readonly List<double> _angleWindow = new List<double>();
+        private readonly List<double> _angleClean = new List<double>();  //复用，别每窗都分配
+        private double _lastAngleOut;
+        private bool _lastAngleValid;
+        private double _lastAngleFiltered;
+        private bool _lastAngleFilteredValid;
+
         /// <summary>当前补偿方法</summary>
         public CompMethod Method { get; set; } = CompMethod.ExpSmoothing;
 
@@ -59,6 +70,19 @@ namespace VisionClosed
         public double OffsetX;
         public double OffsetY;
 
+        // ── 角度通道独立参数（不再借用 X 的出口参数，等角度通道单独标定后各自调）──
+        /// <summary>角度死区：滤波后角度偏差的绝对值 ≤ 它就不修正（输出 0）。0 = 关</summary>
+        public double AngleDeadband;
+
+        /// <summary>角度系数：角度输出 = 角度偏差 × 它</summary>
+        public double AngleGain = 1.0;
+
+        /// <summary>角度附加偏置：直接加在角度输出上的固定修正，不受角度单步限幅约束</summary>
+        public double AngleOffset;
+
+        /// <summary>角度单步上限：单次角度输出的绝对值上限。0 = 不限</summary>
+        public double AngleMaxStep;
+
         /// <summary>方向反转：输出取 −偏差。机床要「修正量」而不是「偏差」时必须打开</summary>
         public bool Invert;
 
@@ -67,6 +91,18 @@ namespace VisionClosed
 
         /// <summary>本批落在死区内：输出 0（明确不修正），可以发送</summary>
         public bool LastInDeadband { get; private set; }
+
+        /// <summary>角度通道本批全部点被剔除：保持上一角度输出</summary>
+        public bool LastAngleSuppressed { get; private set; }
+
+        /// <summary>角度通道是否已有算出的输出（Reset 后为 false）</summary>
+        public bool LastAngleValid { get { return _lastAngleValid; } }
+
+        /// <summary>角度通道本批落在死区内：角度输出 0</summary>
+        public bool LastAngleInDeadband { get; private set; }
+
+        /// <summary>角度通道当前攒了多少个值（含 NG 占位帧，与 XY 的 Pending 同步增长）</summary>
+        public int PendingAngle { get { return _angleWindow.Count; } }
 
         /// <summary>当前攒了多少个偏差</summary>
         public int Pending { get { return _window.Count; } }
@@ -81,6 +117,14 @@ namespace VisionClosed
             _lastFilteredValid = false;
             LastSuppressed = false;
             LastInDeadband = false;
+            _angleWindow.Clear();
+            _angleClean.Clear();
+            _lastAngleOut = 0;
+            _lastAngleValid = false;
+            _lastAngleFiltered = 0;
+            _lastAngleFilteredValid = false;
+            LastAngleSuppressed = false;
+            LastAngleInDeadband = false;
         }
 
         /// <summary>送一个偏差值，攒满 windowSize 个返回 true 并给出补偿值。</summary>
@@ -95,6 +139,94 @@ namespace VisionClosed
             comp = Compute(_window);
             _window.Clear();
             return true;
+        }
+
+        /// <summary>
+        /// 送一个角度值，攒满 windowSize 个返回 true 并给出角度补偿值。
+        /// 与 X/Y 同批次（同一采样数量）、同补偿方法、同一道「死区→增益→反向→单步限幅→偏置」出口；
+        /// 死区/系数/偏置/单步限幅用角度自己的参数（AngleDeadband/AngleGain/AngleOffset/AngleMaxStep）。
+        /// 判定联动：valid=false（XY 判 NG）的角度用 NaN 占位——帧照常占批次名额，保证与 XY 批次
+        /// 同一帧完成；批内剔除不参与计算。
+        /// </summary>
+        public bool TryAddAngle(double angle, bool valid, int windowSize, out double comp)
+        {
+            comp = 0;
+            if (windowSize < 2) windowSize = 2;
+
+            _angleWindow.Add(valid ? angle : double.NaN);
+            if (_angleWindow.Count < windowSize) return false;
+
+            comp = ComputeAngle(_angleWindow);
+            _angleWindow.Clear();
+            return true;
+        }
+
+        /// <summary>角度通道计算：与 Compute 逐段对应。</summary>
+        private double ComputeAngle(List<double> window)
+        {
+            LastAngleSuppressed = false;
+            LastAngleInDeadband = false;
+
+            // 统一前置：踢掉异常点。两类剔除——判定联动的 NG 占位（NaN）、突变野值（超限幅半径）
+            _angleClean.Clear();
+            double limit = LimitRadius > 0 ? LimitRadius : double.MaxValue;
+            for (int i = 0; i < window.Count; i++)
+            {
+                double av = window[i];
+                if (double.IsNaN(av)) continue;
+                if (Math.Abs(av) > limit) continue;
+                _angleClean.Add(av);
+            }
+
+            // 一个可用样本都没有：保持上一角度输出
+            if (_angleClean.Count == 0)
+            {
+                LastAngleSuppressed = true;
+                return _lastAngleValid ? _lastAngleOut : 0;
+            }
+
+            double raw;
+            switch (Method)
+            {
+                case CompMethod.ExpSmoothing:
+                    raw = CompAlgorithms.ExpSmoothingS(CompAlgorithms.MeanS(_angleClean),
+                                                       _lastAngleFiltered, _lastAngleFilteredValid, SmoothAlpha);
+                    break;
+                case CompMethod.LimitAverage:
+                    raw = CompAlgorithms.LimitAverageS(_angleClean, LimitRadius);
+                    break;
+                case CompMethod.TrimMedian:
+                    raw = CompAlgorithms.TrimMedianS(_angleClean);
+                    break;
+                default:
+                    raw = CompAlgorithms.MovingAverageS(_angleClean);
+                    break;
+            }
+            _lastAngleFiltered = raw;
+            _lastAngleFilteredValid = true;
+
+            // 死区：角度偏差小到没有工艺意义，本批角度输出 0（与 X/Y 同语义：明确不修正）
+            if (AngleDeadband > 0 && Math.Abs(raw) <= AngleDeadband)
+            {
+                LastAngleInDeadband = true;
+                _lastAngleOut = AngleOffset;
+                _lastAngleValid = true;
+                return _lastAngleOut;
+            }
+
+            double a = raw * AngleGain;
+            if (Invert) a = -a;
+
+            // 单步限幅：角度按幅值等比缩放
+            if (AngleMaxStep > 0 && Math.Abs(a) > AngleMaxStep)
+                a = Math.Sign(a) * AngleMaxStep;
+
+            // 附加偏置：与 X/Y 同出口
+            a += AngleOffset;
+
+            _lastAngleOut = a;
+            _lastAngleValid = true;
+            return a;
         }
 
         private Point2Df Compute(List<Point2Df> window)

@@ -18,7 +18,7 @@ namespace VisionClosed
 
         /// <summary>
         /// CPK：偏移距离的直方图 + 正态拟合曲线 + 规格线。
-        /// 偏移距离是单边规格（LSL=0，USL=判定半径），属「望小值越小越好」的质量特性。
+        /// 偏移距离是单边规格（LSL=0，USL=等效规格半径=公差框最远角模长），属「望小值越小越好」的质量特性。
         /// 工业口径（AIAG SPC 个体值）：
         ///   Cpu = (USL − μ) / (3σ_within)，σ_within 由相邻移动极差估计（MR̄/1.128，短期）；
         ///   Ppu = (USL − μ) / (3S)，S 为整体标准差（÷n，含组间漂移，长期）。
@@ -138,7 +138,7 @@ namespace VisionClosed
                 if (!_compact)
                 {
                     _sb.Length = 0;
-                    _sb.Append("USL ").Append(usl.ToString("0.#"));
+                    _sb.Append("USL ").Append(usl.ToString("0.##"));
                     g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
                     g.DrawString(_sb.ToString(), HintFont, NgBrush[0], uslX + 4, r.Top + 3);
                 }
@@ -165,7 +165,7 @@ namespace VisionClosed
 
             if (n > 1 && sd > 0)
             {
-                // 能力指数（单边规格：LSL=0、USL=判定半径）：
+                // 能力指数（单边规格：LSL=0、USL=等效规格半径）：
                 //   Cpu 用组内 σ（由相邻移动极差估计，MR̄/1.128，AIAG 个体值口径，短期）
                 //   Ppu 用整体标准差 S（÷n，含组间漂移，长期）
                 // 距离是非负右偏的径向量，两个指数都只能当参考，合格率/PPM 才是主判据。
@@ -313,7 +313,7 @@ namespace VisionClosed
                 if (!_compact)
                 {
                     _sb.Length = 0;
-                    _sb.Append("半径 ").Append(_tol.ToString("0.#"));
+                _sb.Append("等效半径 ").Append(_tol.ToString("0.##"));
                     g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
                     // Y 轴刻度画在绘图区内侧左边缘，标注再放左边就会压字，改放右端；
                     // 放在线下方（带内）是为了给曲线末点的数值标注（在线之上）让位
@@ -337,7 +337,9 @@ namespace VisionClosed
                     int k = _data.RingOf(n - 1 - i);
                     double dx = _data.Xs[k], dy = _data.Ys[k];
                     double d = Math.Sqrt(dx * dx + dy * dy);
-                    bool ok = d <= _tol;
+                    // 着色按实际判定（公差框）来：等效半径圆比框松，框外圆内的点
+                    // 用距离判会误标 OK，必须用分量判（参考线只是框的最远角距离）
+                    bool ok = InBox(dx, dy);
 
                     // 超出显示范围的点会被钳到顶边，必须单独计数并报最大值，
                     // 否则「严重超差」和「刚好压线」在图上长得一样
@@ -385,7 +387,7 @@ namespace VisionClosed
 
             DrawSeqXTicks(g, r, n);
             _sb.Length = 0;
-            _sb.Append("偏移距离 · 最近 ").Append(n).Append(" 帧");
+            _sb.Append("偏移距离 · 最近 ").Append(n).Append(" 帧 · 参考线为等效半径，OK/NG 按公差框判定");
             DrawHintBottom(g, r, _sb.ToString());
         }
 
@@ -399,32 +401,17 @@ namespace VisionClosed
             int n = Count < BarShown ? Count : BarShown;
 
             DrawCartBg(g, r, _range, true, false);
-            
-            // 画判定半径参考线：±tol
-            if (_tol > 0 && _tol < _range)
+
+            // 判定范围参考线：按 X/Y 范围各自画（X 用 X 色、Y 用 Y 色，偏移域坐标）
+            if (!double.IsNaN(_xmin) && !double.IsNaN(_ymin))
             {
-                float yTolPos = ValueToY(r, _tol, _range);
-                float yTolNeg = ValueToY(r, -_tol, _range);
-                int h = (int)(yTolNeg - yTolPos);
-                if (h < 1) h = 1;
-                
                 g.SmoothingMode = SmoothingMode.None;
-                // 填充判定范围
-                g.FillRectangle(TolBandBrush, r.Left, yTolPos, r.Width, h);
-                // 画参考线
-                g.DrawLine(TolPen, r.Left, yTolPos, r.Right, yTolPos);
-                g.DrawLine(TolPen, r.Left, yTolNeg, r.Right, yTolNeg);
-                
-                // 小图不标文字
-                if (!_compact)
-                {
-                    g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
-                    _sb.Length = 0;
-                    _sb.Append("±").Append(_tol.ToString("0.#"));
-                    g.DrawString(_sb.ToString(), HintFont, TolTextBrush, r.Right - 50, yTolPos - 14);
-                }
+                DrawSpecLine(g, r, XSpecPen, XLineBrush, _xmax, true, "X");
+                if (_xmin != _xmax) DrawSpecLine(g, r, XSpecPen, XLineBrush, _xmin, true, "X");
+                DrawSpecLine(g, r, YSpecPen, YLineBrush, _ymax, false, "Y");
+                if (_ymin != _ymax) DrawSpecLine(g, r, YSpecPen, YLineBrush, _ymin, false, "Y");
             }
-            
+
             if (n == 0)
             {
                 DrawBorderRect(g, r);
@@ -442,7 +429,7 @@ namespace VisionClosed
             {
                 int k = _data.RingOf(n - 1 - i);
                 double vx = _data.Xs[k], vy = _data.Ys[k];
-                bool ok = (vx * vx + vy * vy) <= _tol * _tol;
+                bool ok = InBox(vx, vy);
 
                 float x0 = r.Left + slot * i;
                 if (!ok) g.FillRectangle(NgBandBrush, x0, r.Top, slot, r.Height);
@@ -463,9 +450,22 @@ namespace VisionClosed
             DrawLegendXy(g, r);
             _sb.Length = 0;
             _sb.Append("最近 ").Append(n).Append(" 帧分量");
-            // 两条 ±tol 带围成的是方形域，而 OK/NG 按圆判定：分量都在带内也可能 NG
-            _sb.Append(" · ±tol 仅为必要非充分条件，OK/NG 按圆判定");
+            _sb.Append(" · 参考线为 X/Y 判定范围（偏移域），OK/NG 按公差框判定");
             DrawHintBottom(g, r, _sb.ToString());
+        }
+
+        /// <summary>分量柱状图的单条规格线：横向虚线，大图在右端标「X 0.6」这样的值</summary>
+        private void DrawSpecLine(Graphics g, Rectangle r, Pen p, Brush textBrush, double v, bool labelAbove, string tag)
+        {
+            if (v < -_range || v > _range) return;   //超出显示范围不画，避免压住边框刻度
+            float y = ValueToY(r, v, _range);
+            g.DrawLine(p, r.Left, y, r.Right, y);
+            if (_compact) return;
+            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
+            _sb.Length = 0;
+            _sb.Append(tag).Append(' ').Append(v.ToString("0.##"));
+            int ty = labelAbove ? (int)y - HintFont.Height - 1 : (int)y + 1;
+            g.DrawString(_sb.ToString(), HintFont, textBrush, r.Right - 46, ty);
         }
 
         private static void FillBar(Graphics g, float x, float w, float y0, float y1, Brush b)
@@ -477,8 +477,6 @@ namespace VisionClosed
         }
 
         // ───────────── 极坐标 ─────────────
-
-        // ───────────── XY 联合分布 ─────────────
 
         /// <summary>
         /// 散点图 + X/Y 边缘直方图。中间是散点，上方是 X 分布，右侧是 Y 分布。
@@ -580,6 +578,7 @@ namespace VisionClosed
                 mrBarY, uclMrY, 0, 0, mrMax, ComponentY, false);
 
             DrawBorderRect(g, r);
+            DrawLegendXy(g, r);     //顶部右侧 X/Y 色块图例：蓝=X 橙=Y（含各自的 CL 与 UCL/LCL 虚线）
 
             if (_compact) return;
 
@@ -623,14 +622,15 @@ namespace VisionClosed
             float yCL = MapImrY(center, y, h, yMin, span);
             float yLCL = MapImrY(lcl, y, h, yMin, span);
 
-            // UCL 红色虚线
-            using (var uclPen = new Pen(NgColor, 1) { DashStyle = DashStyle.Dash })
+            // UCL / LCL 虚线用分量色（X 蓝、Y 橙）：两根限线叠在同一子图里，
+            // 以前都是红虚线根本分不清归属；红色只留给越界报警点
+            using (var uclPen = new Pen(lineColor, 1) { DashStyle = DashStyle.Dash })
                 g.DrawLine(uclPen, x, yUCL, x + w, yUCL);
 
-            // LCL 红色虚线（仅 I 图；分量可正可负，LCL 恰好为 0 也要画）
+            // LCL 虚线（仅 I 图；分量可正可负，LCL 恰好为 0 也要画）
             if (isIChart)
             {
-                using (var lclPen = new Pen(NgColor, 1) { DashStyle = DashStyle.Dash })
+                using (var lclPen = new Pen(lineColor, 1) { DashStyle = DashStyle.Dash })
                     g.DrawLine(lclPen, x, yLCL, x + w, yLCL);
             }
 
@@ -686,22 +686,22 @@ namespace VisionClosed
                 g.SmoothingMode = SmoothingMode.None;
             }
 
-            // 标签（非紧凑模式）：只给第一条分量（X）标 UCL/CL/LCL，避免 X/Y 重叠
+            // 标签（非紧凑模式）：只给第一条分量（X）标 UCL/CL/LCL，避免 X/Y 重叠；归属看线色
             if (!_compact && component == ComponentX)
             {
                 g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
                 _sb.Length = 0;
-                _sb.Append("UCL=").Append(ucl.ToString("0.00"));
+                _sb.Append("UCLx=").Append(ucl.ToString("0.00"));
                 g.DrawString(_sb.ToString(), CaptionFont, NgBrush[0], x + 4, yUCL - 12);
 
                 _sb.Length = 0;
-                _sb.Append("CL=").Append(center.ToString("0.00"));
+                _sb.Append("CLx=").Append(center.ToString("0.00"));
                 g.DrawString(_sb.ToString(), CaptionFont, OkBrush[0], x + 4, yCL - 12);
 
                 if (isIChart)
                 {
                     _sb.Length = 0;
-                    _sb.Append("LCL=").Append(lcl.ToString("0.00"));
+                    _sb.Append("LCLx=").Append(lcl.ToString("0.00"));
                     g.DrawString(_sb.ToString(), CaptionFont, NgBrush[0], x + 4, yLCL + 2);
                 }
             }
@@ -739,7 +739,7 @@ namespace VisionClosed
             if (side < 50) return;
             side -= (side % 2);
 
-            int left = _compact ? (ClientSize.Width - side) / 2 : 1;   //小图居中，大图贴左
+            int left = (ClientSize.Width - side) / 2;                  //大小图都水平居中（同散点图）
             int top = (ClientSize.Height - side) / 2;
             int cell = side / HeatCells;
             if (cell < 2) return;
@@ -755,7 +755,6 @@ namespace VisionClosed
             int total = Count;
             int dropped = 0;
             double span = 2 * _range;
-            double tol2 = _tol * _tol;
             for (int i = 0; i < total; i++)
             {
                 int k = _data.RingOf(i);
@@ -765,8 +764,8 @@ namespace VisionClosed
                 int idx = row * HeatCells + col;
                 int c = ++_heat[idx];
                 if (c > max) max = c;
-                double dx = _data.Xs[k], dy = _data.Ys[k];
-                if (dx * dx + dy * dy > tol2) _heatNg[idx]++;
+                // NG 按实际判定（公差框）计：与散点图/柱状图/主判定同一口径
+                if (!InBox(_data.Xs[k], _data.Ys[k])) _heatNg[idx]++;
             }
 
             g.SmoothingMode = SmoothingMode.None;
@@ -781,7 +780,7 @@ namespace VisionClosed
                         int c = _heat[idx];
                         if (c == 0) continue;
 
-                        // 按格内 NG 占比在绿→红之间插值：跨界格子不再因为「中心点在圆内」
+                        // 按格内 NG 占比在绿→红之间插值：跨界格子不再因为「中心点在框内」
                         // 整格涂成绿色，把真实的不良点掩盖掉
                         double ngFrac = (double)_heatNg[idx] / c;
                         Color b = Blend(OkColor, NgColor, ngFrac);
@@ -803,11 +802,22 @@ namespace VisionClosed
             g.DrawRectangle(BorderPen, left, top, side - 1, side - 1);
 
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            int r = (int)Math.Round(_tol * per);
-            if (r > 0)
+            // 判定范围框（与散点图同一画法）；框没配置时退画等效半径圆
+            if (double.IsNaN(_xmin) || double.IsNaN(_ymin))
             {
-                g.FillEllipse(TolFillBrush, (float)(cx - r), (float)(cy - r), r * 2F, r * 2F);
-                g.DrawEllipse(CirclePen, (float)(cx - r), (float)(cy - r), r * 2F, r * 2F);
+                int rr = (int)Math.Round(_tol * per);
+                if (rr > 0)
+                {
+                    g.FillEllipse(TolFillBrush, (float)(cx - rr), (float)(cy - rr), rr * 2F, rr * 2F);
+                    g.DrawEllipse(CirclePen, (float)(cx - rr), (float)(cy - rr), rr * 2F, rr * 2F);
+                }
+            }
+            else
+            {
+                float bxL = (float)(cx + _xmin * per), bxR = (float)(cx + _xmax * per);
+                float byT = (float)(cy - _ymax * per), byB = (float)(cy - _ymin * per);
+                g.FillRectangle(TolFillBrush, bxL, byT, bxR - bxL, byB - byT);
+                g.DrawRectangle(CirclePen, bxL, byT, bxR - bxL, byB - byT);
             }
             g.SmoothingMode = SmoothingMode.None;
 

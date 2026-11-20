@@ -4,41 +4,42 @@ using System.Text;
 
 namespace VisionClosed
 {
-    /// <summary>一帧的完整记录：原始值、判定、补偿结果与当时的工艺参数。</summary>
+    /// <summary>
+    /// 一帧的记录：按报文原格式落盘（时间戳,X1,Y1,角度1,X2,Y2,角度2,判定），
+    /// 算出补偿时在行尾追加补偿值与补偿算法名（对应页面上各点位选择的方法）。
+    /// </summary>
     public struct CsvRow
     {
-        public string Point;        //点位名（点位 1 / 点位 2），一帧两行各占一行
-        public float RawX;          //原始 DX
-        public float RawY;          //原始 DY
-        public float Angle;         //报文里的角度（A1 / A2），仅记录不下发
-        public int Flag;            //报文标志：1=OK 2=NG 3=无产品 0=未带
-        public bool LocalOk;        //本地圆判定（只看这一路的 X/Y 是否在判定圆内）
-        public double Radius;       //原始偏差模长
-        public bool Ok;             //最终判定：报文标志优先
-        public double Tol;          //判定半径
-        public bool HasComp;        //本帧是否算出了补偿（批次末帧）
-        public float CompX;         //补偿 DX（无补偿时为 0）
-        public float CompY;         //补偿 DY
-        public bool Sent;           //补偿值是否真的下发给了机床
-        public int Samples;         //采样数量（本批应采点数）
-        public int MethodIndex;     //补偿方法序号
-        public string MethodName;   //补偿方法名
-        public string Remark;       //备注：全越限保持 / 死区 / 空
+        public float X1;            //点位 1 原始 X
+        public float Y1;            //点位 1 原始 Y
+        public float A1;            //报文角度 1（原样转存）
+        public float X2;            //点位 2 原始 X（报文没带点位 2 时留空）
+        public float Y2;            //点位 2 原始 Y
+        public float A2;            //报文角度 2
+        public bool HasPoint2;      //报文里有没有点位 2
+        public bool Ok;             //最终判定：只按各点位 X/Y 范围本地判（出框 NG），报文标志 1/2 不参与
+
+        public bool HasComp1;       //点位 1 本帧是否算出补偿（窗口攒满才有）
+        public float CompX1;        //点位 1 补偿 X
+        public float CompY1;        //点位 1 补偿 Y
+        public string Method1;      //点位 1 补偿算法名（页面上选的）
+        public bool HasComp2;       //点位 2 本帧是否算出补偿
+        public float CompX2;        //点位 2 补偿 X
+        public float CompY2;        //点位 2 补偿 Y
+        public string Method2;      //点位 2 补偿算法名
     }
 
     /// <summary>
-    /// CSV 日志记录器：一帧一行，记录原始坐标、判定结果、补偿值和当时的工艺参数。
+    /// CSV 日志记录器：一帧一行，按报文原格式落盘。
     /// 列顺序固定，新增列一律追加在末尾，方便老脚本按列号继续读。
-    /// 文件格式（一帧两行，每行一个点位）：
-    /// 时间戳,点位,原始X,原始Y,角度,报文标志,本地判定,补偿X,补偿Y,是否有补偿,半径,判定,判定半径,
-    /// 采样数量,补偿方法序号,补偿方法,是否发送,备注
+    /// 文件格式：时间戳,X1,Y1,角度1,X2,Y2,角度2,判定（判定=OK/NG 文字）
     /// </summary>
     public class CsvLogger : IDisposable
     {
         private const int FlushEvery = 50;    //高帧率时攒够这么多行刷一次盘，别每帧都卡 UI 线程
 
         private const string Header =
-            "时间戳,点位,原始X,原始Y,角度,报文标志,本地判定,补偿X,补偿Y,是否有补偿,半径,判定,判定半径,采样数量,补偿方法序号,补偿方法,是否发送,备注";
+            "时间戳,X1,Y1,角度1,X2,Y2,角度2,判定,补偿X1,补偿Y1,补偿X2,补偿Y2,补偿方法1,补偿方法2";
 
         private StreamWriter _writer;
         private readonly object _lock = new object();
@@ -91,7 +92,7 @@ namespace VisionClosed
             }
         }
 
-        /// <summary>一帧只写一行：这一帧所在批次算出了补偿就带值，否则补偿列留空。</summary>
+        /// <summary>一帧只写一行：报文原格式 + 判定；算出补偿时行尾追加补偿值和算法名（没算出的点留空）。</summary>
         public void Log(CsvRow row)
         {
             lock (_lock)
@@ -99,29 +100,26 @@ namespace VisionClosed
                 if (!IsLogging || _writer == null) return;
 
                 DateTime now = DateTime.Now;
-                string method = row.MethodName ?? "";
-                if (method.IndexOf(',') >= 0) method = method.Replace(',', ' ');   //别让方法名破坏列
-                string remark = row.Remark ?? "";
-                string point = row.Point ?? "";
+                var inv = System.Globalization.CultureInfo.InvariantCulture;
+                string x2 = row.HasPoint2 ? row.X2.ToString("F3", inv) : "";
+                string y2 = row.HasPoint2 ? row.Y2.ToString("F3", inv) : "";
+                string a2 = row.HasPoint2 ? row.A2.ToString("F3", inv) : "";
+                string cx1 = row.HasComp1 ? row.CompX1.ToString("F3", inv) : "";
+                string cy1 = row.HasComp1 ? row.CompY1.ToString("F3", inv) : "";
+                string cx2 = row.HasComp2 ? row.CompX2.ToString("F3", inv) : "";
+                string cy2 = row.HasComp2 ? row.CompY2.ToString("F3", inv) : "";
+                string m1 = (row.Method1 ?? "").Replace(',', ' ');
+                string m2 = (row.Method2 ?? "").Replace(',', ' ');
 
-                _writer.WriteLine(
-                    "{0:yyyy-MM-dd HH:mm:ss.fff},{1},{2:F3},{3:F3},{4:F3},{5},{6},{7:F3},{8:F3},{9},{10:F3},{11},{12:F3},{13},{14},{15},{16},{17}",
-                    now,
-                    point,
-                    row.RawX, row.RawY,
-                    row.Angle,
-                    row.Flag,
-                    row.LocalOk ? "圆内" : "圆外",
-                    row.CompX, row.CompY,
-                    row.HasComp ? 1 : 0,
-                    row.Radius,
+                _writer.WriteLine(string.Join(",",
+                    now.ToString("yyyy-MM-dd HH:mm:ss.fff"),
+                    row.X1.ToString("F3", inv),
+                    row.Y1.ToString("F3", inv),
+                    row.A1.ToString("F3", inv),
+                    x2, y2, a2,
                     row.Ok ? "OK" : "NG",
-                    row.Tol,
-                    row.Samples,
-                    row.MethodIndex,
-                    method,
-                    row.Sent ? 1 : 0,
-                    remark);
+                    cx1, cy1, cx2, cy2,
+                    m1, m2));
 
                 // 高帧率按行数攒批、低帧率按时间兜底，两头都不卡 UI 线程也不长时间看不到数据
                 if (++_pending >= FlushEvery || (now - _lastFlush).TotalSeconds >= 1)

@@ -14,518 +14,297 @@
 
         private void InitializeComponent()
         {
-            this.components = new System.ComponentModel.Container();
-
-            this.tlpRoot = new System.Windows.Forms.TableLayoutPanel();
-            this.tlpCommon = new System.Windows.Forms.TableLayoutPanel();
-            this.tlpCommonTop = new System.Windows.Forms.TableLayoutPanel();
-            this.tlpCommonBottom = new System.Windows.Forms.TableLayoutPanel();
-            this.groupParse = new System.Windows.Forms.GroupBox();
-            this.tlpParse = new System.Windows.Forms.TableLayoutPanel();
-            this.tlpTol = new System.Windows.Forms.TableLayoutPanel();
-            this.tlpCounts = new System.Windows.Forms.TableLayoutPanel();
-            this.tlpDual = new System.Windows.Forms.TableLayoutPanel();
-
-            this.button1 = new System.Windows.Forms.Button();
-            this.label1 = new System.Windows.Forms.Label();
-            this.label2 = new System.Windows.Forms.Label();
-            this.label3 = new System.Windows.Forms.Label();
-            this.label4 = new System.Windows.Forms.Label();
-            this.label5 = new System.Windows.Forms.Label();
-            this.label6 = new System.Windows.Forms.Label();
-            this.label7 = new System.Windows.Forms.Label();
-            this.label8 = new System.Windows.Forms.Label();
-            this.label8Method = new System.Windows.Forms.Label();
-            this.lblParamName = new System.Windows.Forms.Label();
-            this.lblMethodDesc = new System.Windows.Forms.Label();
-            this.lblOkCount = new System.Windows.Forms.Label();
-            this.lblNgCount = new System.Windows.Forms.Label();
-            this.lblTotalCount = new System.Windows.Forms.Label();
-
-            this.textBox1 = new System.Windows.Forms.TextBox();
-            this.textBox2 = new System.Windows.Forms.ComboBox();
-            this.textBox3 = new System.Windows.Forms.ComboBox();
-            this.textBox4 = new System.Windows.Forms.TextBox();
-            this.textBox5 = new System.Windows.Forms.TextBox();
-            this.textBox6 = new System.Windows.Forms.TextBox();
-            this.txtParamValue = new System.Windows.Forms.TextBox();
-            this.comboBox1 = new System.Windows.Forms.ComboBox();
-            this.chkStrictParse = new System.Windows.Forms.CheckBox();
-
-            this.button3 = new System.Windows.Forms.Button();
-            this.btnGuide = new System.Windows.Forms.Button();
-            this.btnResetStats = new System.Windows.Forms.Button();
-            this.toggleSwitch1 = new VisionClosed.ToggleSwitch();
-            this.txtLog = new VisionClosed.UserControl_Log();
-            this.toolTipParams = new System.Windows.Forms.ToolTip(this.components);
-
-            this.tlpRoot.SuspendLayout();
-            this.tlpCommon.SuspendLayout();
-            this.tlpCommonTop.SuspendLayout();
-            this.tlpCommonBottom.SuspendLayout();
-            this.groupParse.SuspendLayout();
-            this.tlpParse.SuspendLayout();
-            this.tlpTol.SuspendLayout();
-            this.tlpCounts.SuspendLayout();
-            this.tlpDual.SuspendLayout();
-            this.SuspendLayout();
-
+            components = new System.ComponentModel.Container();
+            menuMain = new System.Windows.Forms.MenuStrip();
+            menuSetup = new System.Windows.Forms.ToolStripMenuItem();
+            menuComm = new System.Windows.Forms.ToolStripMenuItem();
+            menuRecv = new System.Windows.Forms.ToolStripMenuItem();
+            menuParams = new System.Windows.Forms.ToolStripMenuItem();
+            menuCam1 = new System.Windows.Forms.ToolStripMenuItem();
+            menuCam2 = new System.Windows.Forms.ToolStripMenuItem();
+            menuHelp = new System.Windows.Forms.ToolStripMenuItem();
+            menuGuide = new System.Windows.Forms.ToolStripMenuItem();
+            menuManual = new System.Windows.Forms.ToolStripMenuItem();
+            tlpRoot = new System.Windows.Forms.TableLayoutPanel();
+            tlpCommon = new System.Windows.Forms.TableLayoutPanel();
+            tlpCommonTop = new System.Windows.Forms.TableLayoutPanel();
+            label1 = new System.Windows.Forms.Label();
+            label2 = new System.Windows.Forms.Label();
+            toggleSwitch1 = new ToggleSwitch();
+            tlpDual = new System.Windows.Forms.TableLayoutPanel();
+            tlpBottom = new System.Windows.Forms.TableLayoutPanel();
+            txtLog = new UserControl_Log();
+            btnClearLog = new System.Windows.Forms.Button();
+            toolTipParams = new System.Windows.Forms.ToolTip(components);
+            menuMain.SuspendLayout();
+            tlpRoot.SuspendLayout();
+            tlpCommon.SuspendLayout();
+            tlpCommonTop.SuspendLayout();
+            tlpBottom.SuspendLayout();
+            SuspendLayout();
+            // 
+            // menuMain
+            // 
+            menuMain.Dock = System.Windows.Forms.DockStyle.Fill;
+            menuMain.ImageScalingSize = new System.Drawing.Size(24, 24);
+            menuMain.Items.AddRange(new System.Windows.Forms.ToolStripItem[] { menuSetup, menuParams, menuHelp });
+            menuMain.Location = new System.Drawing.Point(0, 0);
+            menuMain.Name = "menuMain";
+            menuMain.Padding = new System.Windows.Forms.Padding(6, 0, 0, 0);
+            menuMain.Size = new System.Drawing.Size(1781, 30);
+            menuMain.TabIndex = 0;
+            // 
+            // menuSetup
+            // 
+            menuSetup.DropDownItems.AddRange(new System.Windows.Forms.ToolStripItem[] { menuComm, menuRecv });
+            menuSetup.Name = "menuSetup";
+            menuSetup.Size = new System.Drawing.Size(62, 30);
+            menuSetup.Text = "通讯";
+            menuSetup.ToolTipText = "通讯与报文格式：通讯面板、接收设置";
+            // 
+            // menuComm
+            // 
+            menuComm.Name = "menuComm";
+            menuComm.Size = new System.Drawing.Size(197, 34);
+            menuComm.Text = "通讯设置";
+            menuComm.ToolTipText = "打开通讯面板：TCP服务器 收视觉软件的偏移数据，TCP客户端 发补偿给机械手臂";
+            // 
+            // menuRecv
+            // 
+            menuRecv.Name = "menuRecv";
+            menuRecv.Size = new System.Drawing.Size(197, 34);
+            menuRecv.Text = "接收设置…";
+            menuRecv.ToolTipText = "报文解析格式：数据前缀、分隔符、帧尾标记、严格模式";
+            // 
+            // menuParams
+            // 
+            menuParams.DropDownItems.AddRange(new System.Windows.Forms.ToolStripItem[] { menuCam1, menuCam2 });
+            menuParams.Name = "menuParams";
+            menuParams.Size = new System.Drawing.Size(98, 30);
+            menuParams.Text = "参数设置";
+            menuParams.ToolTipText = "分点位参数：左右两边图表各自的判定、显示、采样与补偿输出";
+            // 
+            // menuCam1
+            // 
+            menuCam1.Name = "menuCam1";
+            menuCam1.Size = new System.Drawing.Size(231, 34);
+            menuCam1.Text = "点位 1（左）…";
+            menuCam1.ToolTipText = "打开左边图表的参数弹窗";
+            // 
+            // menuCam2
+            // 
+            menuCam2.Name = "menuCam2";
+            menuCam2.Size = new System.Drawing.Size(231, 34);
+            menuCam2.Text = "点位 2（右）…";
+            menuCam2.ToolTipText = "打开右边图表的参数弹窗";
+            // 
+            // menuHelp
+            // 
+            menuHelp.DropDownItems.AddRange(new System.Windows.Forms.ToolStripItem[] { menuGuide, menuManual });
+            menuHelp.Name = "menuHelp";
+            menuHelp.Size = new System.Drawing.Size(62, 30);
+            menuHelp.Text = "帮助";
+            // 
+            // menuGuide
+            // 
+            menuGuide.Name = "menuGuide";
+            menuGuide.Size = new System.Drawing.Size(359, 34);
+            menuGuide.Text = "操作指引（弹窗）…";
+            // 
+            // menuManual
+            // 
+            menuManual.Name = "menuManual";
+            menuManual.Size = new System.Drawing.Size(359, 34);
+            menuManual.Text = "操作手册（带截图与流程图）…";
+            menuManual.ToolTipText = "用系统默认浏览器打开「操作手册.html」";
             // 
             // tlpRoot
             // 
-            this.tlpRoot.ColumnCount = 1;
-            this.tlpRoot.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 100F));
-            this.tlpRoot.Controls.Add(this.tlpCommon, 0, 0);
-            this.tlpRoot.Controls.Add(this.tlpDual, 0, 1);
-            this.tlpRoot.Controls.Add(this.txtLog, 0, 2);
-            this.tlpRoot.Dock = System.Windows.Forms.DockStyle.Fill;
-            this.tlpRoot.Location = new System.Drawing.Point(0, 0);
-            this.tlpRoot.Margin = new System.Windows.Forms.Padding(0);
-            this.tlpRoot.Name = "tlpRoot";
-            this.tlpRoot.RowCount = 3;
-            this.tlpRoot.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 158F));
-            this.tlpRoot.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 100F));
-            this.tlpRoot.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 192F));
-            this.tlpRoot.Size = new System.Drawing.Size(1781, 1201);
-            this.tlpRoot.TabIndex = 0;
-
+            tlpRoot.ColumnCount = 1;
+            tlpRoot.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 100F));
+            tlpRoot.Controls.Add(menuMain, 0, 0);
+            tlpRoot.Controls.Add(tlpCommon, 0, 1);
+            tlpRoot.Controls.Add(tlpDual, 0, 2);
+            tlpRoot.Controls.Add(tlpBottom, 0, 3);
+            tlpRoot.Dock = System.Windows.Forms.DockStyle.Fill;
+            tlpRoot.Location = new System.Drawing.Point(0, 0);
+            tlpRoot.Margin = new System.Windows.Forms.Padding(0);
+            tlpRoot.Name = "tlpRoot";
+            tlpRoot.RowCount = 4;
+            tlpRoot.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 30F));
+            tlpRoot.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 48F));
+            tlpRoot.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 100F));
+            tlpRoot.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 123F));
+            tlpRoot.Size = new System.Drawing.Size(1781, 1201);
+            tlpRoot.TabIndex = 0;
             // 
-            // tlpCommon —— 公共参数区：两个点位共用这一份
+            // tlpCommon
             // 
-            this.tlpCommon.ColumnCount = 1;
-            this.tlpCommon.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 100F));
-            this.tlpCommon.Controls.Add(this.tlpCommonTop, 0, 0);
-            this.tlpCommon.Controls.Add(this.tlpCommonBottom, 0, 1);
-            this.tlpCommon.Dock = System.Windows.Forms.DockStyle.Fill;
-            this.tlpCommon.Margin = new System.Windows.Forms.Padding(4, 3, 4, 0);
-            this.tlpCommon.Name = "tlpCommon";
-            this.tlpCommon.RowCount = 2;
-            this.tlpCommon.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 78F));
-            this.tlpCommon.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 72F));
-            this.tlpCommon.Size = new System.Drawing.Size(1773, 155);
-            this.tlpCommon.TabIndex = 0;
-
+            tlpCommon.ColumnCount = 1;
+            tlpCommon.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 100F));
+            tlpCommon.Controls.Add(tlpCommonTop, 0, 0);
+            tlpCommon.Dock = System.Windows.Forms.DockStyle.Fill;
+            tlpCommon.Location = new System.Drawing.Point(4, 32);
+            tlpCommon.Margin = new System.Windows.Forms.Padding(4, 2, 4, 0);
+            tlpCommon.Name = "tlpCommon";
+            tlpCommon.RowCount = 1;
+            tlpCommon.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 48F));
+            tlpCommon.Size = new System.Drawing.Size(1773, 46);
+            tlpCommon.TabIndex = 0;
             // 
             // tlpCommonTop
             // 
-            this.tlpCommonTop.ColumnCount = 7;
-            this.tlpCommonTop.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 112F));
-            this.tlpCommonTop.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 84F));
-            this.tlpCommonTop.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 84F));
-            this.tlpCommonTop.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 100F));
-            this.tlpCommonTop.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 348F));
-            this.tlpCommonTop.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 90F));
-            this.tlpCommonTop.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 90F));
-            this.tlpCommonTop.Controls.Add(this.button1, 0, 0);
-            this.tlpCommonTop.Controls.Add(this.label1, 1, 0);
-            this.tlpCommonTop.Controls.Add(this.label2, 2, 0);
-            this.tlpCommonTop.Controls.Add(this.groupParse, 3, 0);
-            this.tlpCommonTop.Controls.Add(this.tlpTol, 4, 0);
-            this.tlpCommonTop.Controls.Add(this.button3, 5, 0);
-            this.tlpCommonTop.Controls.Add(this.btnGuide, 6, 0);
-            this.tlpCommonTop.Dock = System.Windows.Forms.DockStyle.Fill;
-            this.tlpCommonTop.Margin = new System.Windows.Forms.Padding(0);
-            this.tlpCommonTop.Name = "tlpCommonTop";
-            this.tlpCommonTop.RowCount = 1;
-            this.tlpCommonTop.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 100F));
-            this.tlpCommonTop.Size = new System.Drawing.Size(1773, 78);
-            this.tlpCommonTop.TabIndex = 0;
-
-            // button1 —— 通讯设置
-            this.button1.Dock = System.Windows.Forms.DockStyle.Fill;
-            this.button1.Margin = new System.Windows.Forms.Padding(2, 20, 4, 20);
-            this.button1.Name = "button1";
-            this.button1.Size = new System.Drawing.Size(106, 38);
-            this.button1.TabIndex = 0;
-            this.button1.Text = "通讯设置";
-            this.button1.UseVisualStyleBackColor = true;
-
-            // label1 —— TCP 状态
-            this.label1.Dock = System.Windows.Forms.DockStyle.Fill;
-            this.label1.Margin = new System.Windows.Forms.Padding(2, 24, 2, 24);
-            this.label1.Name = "label1";
-            this.label1.Size = new System.Drawing.Size(80, 30);
-            this.label1.TabIndex = 1;
-            this.label1.Text = "TCP";
-            this.label1.TextAlign = System.Drawing.ContentAlignment.MiddleCenter;
-
-            // label2 —— Modbus 状态
-            this.label2.Dock = System.Windows.Forms.DockStyle.Fill;
-            this.label2.Margin = new System.Windows.Forms.Padding(2, 24, 2, 24);
-            this.label2.Name = "label2";
-            this.label2.Size = new System.Drawing.Size(80, 30);
-            this.label2.TabIndex = 2;
-            this.label2.Text = "Modbus";
-            this.label2.TextAlign = System.Drawing.ContentAlignment.MiddleCenter;
-
+            tlpCommonTop.CellBorderStyle = System.Windows.Forms.TableLayoutPanelCellBorderStyle.Single;
+            tlpCommonTop.ColumnCount = 4;
+            tlpCommonTop.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 120F));
+            tlpCommonTop.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 120F));
+            tlpCommonTop.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 100F));
+            tlpCommonTop.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 150F));
+            tlpCommonTop.Controls.Add(label1, 0, 0);
+            tlpCommonTop.Controls.Add(label2, 1, 0);
+            tlpCommonTop.Controls.Add(toggleSwitch1, 3, 0);
+            tlpCommonTop.Dock = System.Windows.Forms.DockStyle.Fill;
+            tlpCommonTop.Location = new System.Drawing.Point(0, 0);
+            tlpCommonTop.Margin = new System.Windows.Forms.Padding(0);
+            tlpCommonTop.Name = "tlpCommonTop";
+            tlpCommonTop.RowCount = 1;
+            tlpCommonTop.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 100F));
+            tlpCommonTop.Size = new System.Drawing.Size(1773, 48);
+            tlpCommonTop.TabIndex = 0;
             // 
-            // groupParse —— 报文解析
+            // label1
             // 
-            this.groupParse.Controls.Add(this.tlpParse);
-            this.groupParse.Dock = System.Windows.Forms.DockStyle.Fill;
-            this.groupParse.Margin = new System.Windows.Forms.Padding(4, 8, 4, 6);
-            this.groupParse.Name = "groupParse";
-            this.groupParse.Padding = new System.Windows.Forms.Padding(6, 4, 6, 4);
-            this.groupParse.Size = new System.Drawing.Size(900, 64);
-            this.groupParse.TabIndex = 3;
-            this.groupParse.TabStop = false;
-            this.groupParse.Text = "报文解析（X1,Y1,A1,X2,Y2,A2,标志）";
-
-            this.tlpParse.ColumnCount = 7;
-            this.tlpParse.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 44F));
-            this.tlpParse.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 34F));
-            this.tlpParse.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 52F));
-            this.tlpParse.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 33F));
-            this.tlpParse.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 44F));
-            this.tlpParse.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 33F));
-            this.tlpParse.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 104F));
-            this.tlpParse.Controls.Add(this.label3, 0, 0);
-            this.tlpParse.Controls.Add(this.textBox1, 1, 0);
-            this.tlpParse.Controls.Add(this.label4, 2, 0);
-            this.tlpParse.Controls.Add(this.textBox2, 3, 0);
-            this.tlpParse.Controls.Add(this.label5, 4, 0);
-            this.tlpParse.Controls.Add(this.textBox3, 5, 0);
-            this.tlpParse.Controls.Add(this.chkStrictParse, 6, 0);
-            this.tlpParse.Dock = System.Windows.Forms.DockStyle.Fill;
-            this.tlpParse.Margin = new System.Windows.Forms.Padding(0);
-            this.tlpParse.Name = "tlpParse";
-            this.tlpParse.RowCount = 1;
-            this.tlpParse.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 100F));
-            this.tlpParse.Size = new System.Drawing.Size(888, 56);
-            this.tlpParse.TabIndex = 0;
-
-            this.label3.Dock = System.Windows.Forms.DockStyle.Fill;
-            this.label3.Margin = new System.Windows.Forms.Padding(0);
-            this.label3.Name = "label3";
-            this.label3.Size = new System.Drawing.Size(44, 56);
-            this.label3.TabIndex = 0;
-            this.label3.Text = "前缀";
-            this.label3.TextAlign = System.Drawing.ContentAlignment.MiddleCenter;
-
-            this.textBox1.Dock = System.Windows.Forms.DockStyle.Fill;
-            this.textBox1.Margin = new System.Windows.Forms.Padding(2, 16, 4, 16);
-            this.textBox1.Name = "textBox1";
-            this.textBox1.Size = new System.Drawing.Size(228, 25);
-            this.textBox1.TabIndex = 1;
-
-            this.label4.Dock = System.Windows.Forms.DockStyle.Fill;
-            this.label4.Margin = new System.Windows.Forms.Padding(0);
-            this.label4.Name = "label4";
-            this.label4.Size = new System.Drawing.Size(52, 56);
-            this.label4.TabIndex = 2;
-            this.label4.Text = "分隔符";
-            this.label4.TextAlign = System.Drawing.ContentAlignment.MiddleCenter;
-
-            this.textBox2.Dock = System.Windows.Forms.DockStyle.Fill;
-            this.textBox2.Margin = new System.Windows.Forms.Padding(2, 16, 4, 16);
-            this.textBox2.Name = "textBox2";
-            this.textBox2.Size = new System.Drawing.Size(222, 25);
-            this.textBox2.TabIndex = 3;
-
-            this.label5.Dock = System.Windows.Forms.DockStyle.Fill;
-            this.label5.Margin = new System.Windows.Forms.Padding(0);
-            this.label5.Name = "label5";
-            this.label5.Size = new System.Drawing.Size(44, 56);
-            this.label5.TabIndex = 4;
-            this.label5.Text = "后缀";
-            this.label5.TextAlign = System.Drawing.ContentAlignment.MiddleCenter;
-
-            this.textBox3.Dock = System.Windows.Forms.DockStyle.Fill;
-            this.textBox3.Margin = new System.Windows.Forms.Padding(2, 16, 4, 16);
-            this.textBox3.Name = "textBox3";
-            this.textBox3.Size = new System.Drawing.Size(222, 25);
-            this.textBox3.TabIndex = 5;
-
-            this.chkStrictParse.CheckAlign = System.Drawing.ContentAlignment.MiddleRight;
-            this.chkStrictParse.Dock = System.Windows.Forms.DockStyle.Fill;
-            this.chkStrictParse.Margin = new System.Windows.Forms.Padding(2, 0, 0, 0);
-            this.chkStrictParse.Name = "chkStrictParse";
-            this.chkStrictParse.Size = new System.Drawing.Size(102, 56);
-            this.chkStrictParse.TabIndex = 6;
-            this.chkStrictParse.Text = "严格模式";
-            this.chkStrictParse.TextAlign = System.Drawing.ContentAlignment.MiddleRight;
-            this.chkStrictParse.UseVisualStyleBackColor = true;
-
+            label1.Cursor = System.Windows.Forms.Cursors.Hand;
+            label1.Dock = System.Windows.Forms.DockStyle.Fill;
+            label1.Location = new System.Drawing.Point(1, 1);
+            label1.Margin = new System.Windows.Forms.Padding(0);
+            label1.Name = "label1";
+            label1.Size = new System.Drawing.Size(120, 46);
+            label1.TabIndex = 1;
+            label1.Text = "相机通讯";
+            label1.TextAlign = System.Drawing.ContentAlignment.MiddleCenter;
             // 
-            // tlpTol —— 判定半径 / 显示范围 / 采样数量
+            // label2
             // 
-            this.tlpTol.ColumnCount = 6;
-            this.tlpTol.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 72F));
-            this.tlpTol.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 33F));
-            this.tlpTol.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 72F));
-            this.tlpTol.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 33F));
-            this.tlpTol.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 72F));
-            this.tlpTol.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 34F));
-            this.tlpTol.Controls.Add(this.label6, 0, 0);
-            this.tlpTol.Controls.Add(this.textBox4, 1, 0);
-            this.tlpTol.Controls.Add(this.label7, 2, 0);
-            this.tlpTol.Controls.Add(this.textBox5, 3, 0);
-            this.tlpTol.Controls.Add(this.label8, 4, 0);
-            this.tlpTol.Controls.Add(this.textBox6, 5, 0);
-            this.tlpTol.Dock = System.Windows.Forms.DockStyle.Fill;
-            this.tlpTol.Margin = new System.Windows.Forms.Padding(4, 20, 4, 20);
-            this.tlpTol.Name = "tlpTol";
-            this.tlpTol.RowCount = 1;
-            this.tlpTol.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 100F));
-            this.tlpTol.Size = new System.Drawing.Size(340, 38);
-            this.tlpTol.TabIndex = 4;
-
-            this.label6.Dock = System.Windows.Forms.DockStyle.Fill;
-            this.label6.Margin = new System.Windows.Forms.Padding(0);
-            this.label6.Name = "label6";
-            this.label6.Text = "判定半径";
-            this.label6.TextAlign = System.Drawing.ContentAlignment.MiddleRight;
-
-            this.textBox4.Dock = System.Windows.Forms.DockStyle.Fill;
-            this.textBox4.Margin = new System.Windows.Forms.Padding(4, 6, 4, 6);
-            this.textBox4.Name = "textBox4";
-            this.textBox4.TextAlign = System.Windows.Forms.HorizontalAlignment.Center;
-            this.textBox4.TabIndex = 1;
-
-            this.label7.Dock = System.Windows.Forms.DockStyle.Fill;
-            this.label7.Margin = new System.Windows.Forms.Padding(0);
-            this.label7.Name = "label7";
-            this.label7.Text = "显示范围";
-            this.label7.TextAlign = System.Drawing.ContentAlignment.MiddleRight;
-
-            this.textBox5.Dock = System.Windows.Forms.DockStyle.Fill;
-            this.textBox5.Margin = new System.Windows.Forms.Padding(4, 6, 4, 6);
-            this.textBox5.Name = "textBox5";
-            this.textBox5.TextAlign = System.Windows.Forms.HorizontalAlignment.Center;
-            this.textBox5.TabIndex = 3;
-
-            this.label8.Dock = System.Windows.Forms.DockStyle.Fill;
-            this.label8.Margin = new System.Windows.Forms.Padding(0);
-            this.label8.Name = "label8";
-            this.label8.Text = "采样数量";
-            this.label8.TextAlign = System.Drawing.ContentAlignment.MiddleRight;
-
-            this.textBox6.Dock = System.Windows.Forms.DockStyle.Fill;
-            this.textBox6.Margin = new System.Windows.Forms.Padding(4, 6, 4, 6);
-            this.textBox6.Name = "textBox6";
-            this.textBox6.TextAlign = System.Windows.Forms.HorizontalAlignment.Center;
-            this.textBox6.TabIndex = 5;
-
-            // 保存 / 说明
-            this.button3.Dock = System.Windows.Forms.DockStyle.Fill;
-            this.button3.Margin = new System.Windows.Forms.Padding(4, 20, 4, 20);
-            this.button3.Name = "button3";
-            this.button3.Size = new System.Drawing.Size(82, 38);
-            this.button3.TabIndex = 5;
-            this.button3.Text = "保存";
-            this.button3.UseVisualStyleBackColor = true;
-
-            this.btnGuide.Dock = System.Windows.Forms.DockStyle.Fill;
-            this.btnGuide.Margin = new System.Windows.Forms.Padding(4, 20, 2, 20);
-            this.btnGuide.Name = "btnGuide";
-            this.btnGuide.Size = new System.Drawing.Size(84, 38);
-            this.btnGuide.TabIndex = 6;
-            this.btnGuide.Text = "说明";
-            this.btnGuide.UseVisualStyleBackColor = true;
-
+            label2.Cursor = System.Windows.Forms.Cursors.Hand;
+            label2.Dock = System.Windows.Forms.DockStyle.Fill;
+            label2.Location = new System.Drawing.Point(122, 1);
+            label2.Margin = new System.Windows.Forms.Padding(0);
+            label2.Name = "label2";
+            label2.Size = new System.Drawing.Size(120, 46);
+            label2.TabIndex = 2;
+            label2.Text = "机器人通讯";
+            label2.TextAlign = System.Drawing.ContentAlignment.MiddleCenter;
             // 
-            // tlpCommonBottom
+            // toggleSwitch1
             // 
-            this.tlpCommonBottom.ColumnCount = 8;
-            this.tlpCommonBottom.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 76F));
-            this.tlpCommonBottom.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 206F));
-            this.tlpCommonBottom.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 100F));
-            this.tlpCommonBottom.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 136F));
-            this.tlpCommonBottom.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 88F));
-            this.tlpCommonBottom.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 148F));
-            this.tlpCommonBottom.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 316F));
-            this.tlpCommonBottom.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 92F));
-            this.tlpCommonBottom.Controls.Add(this.label8Method, 0, 0);
-            this.tlpCommonBottom.Controls.Add(this.comboBox1, 1, 0);
-            this.tlpCommonBottom.Controls.Add(this.lblMethodDesc, 2, 0);
-            this.tlpCommonBottom.Controls.Add(this.lblParamName, 3, 0);
-            this.tlpCommonBottom.Controls.Add(this.txtParamValue, 4, 0);
-            this.tlpCommonBottom.Controls.Add(this.toggleSwitch1, 5, 0);
-            this.tlpCommonBottom.Controls.Add(this.tlpCounts, 6, 0);
-            this.tlpCommonBottom.Controls.Add(this.btnResetStats, 7, 0);
-            this.tlpCommonBottom.Dock = System.Windows.Forms.DockStyle.Fill;
-            this.tlpCommonBottom.Margin = new System.Windows.Forms.Padding(0);
-            this.tlpCommonBottom.Name = "tlpCommonBottom";
-            this.tlpCommonBottom.RowCount = 1;
-            this.tlpCommonBottom.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 100F));
-            this.tlpCommonBottom.Size = new System.Drawing.Size(1773, 72);
-            this.tlpCommonBottom.TabIndex = 1;
-
-            this.label8Method.Dock = System.Windows.Forms.DockStyle.Fill;
-            this.label8Method.Margin = new System.Windows.Forms.Padding(2, 0, 0, 0);
-            this.label8Method.Name = "label8Method";
-            this.label8Method.Text = "补偿方法";
-            this.label8Method.TextAlign = System.Drawing.ContentAlignment.MiddleRight;
-
-            this.comboBox1.Dock = System.Windows.Forms.DockStyle.Fill;
-            this.comboBox1.DropDownStyle = System.Windows.Forms.ComboBoxStyle.DropDownList;
-            this.comboBox1.Margin = new System.Windows.Forms.Padding(6, 22, 6, 22);
-            this.comboBox1.Name = "comboBox1";
-            this.comboBox1.TabIndex = 0;
-
-            this.lblMethodDesc.Dock = System.Windows.Forms.DockStyle.Fill;
-            this.lblMethodDesc.ForeColor = System.Drawing.Color.FromArgb(95, 94, 90);
-            this.lblMethodDesc.Margin = new System.Windows.Forms.Padding(6, 0, 6, 0);
-            this.lblMethodDesc.Name = "lblMethodDesc";
-            this.lblMethodDesc.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
-
-            this.lblParamName.Dock = System.Windows.Forms.DockStyle.Fill;
-            this.lblParamName.Margin = new System.Windows.Forms.Padding(2, 0, 0, 0);
-            this.lblParamName.Name = "lblParamName";
-            this.lblParamName.TextAlign = System.Drawing.ContentAlignment.MiddleRight;
-
-            this.txtParamValue.Dock = System.Windows.Forms.DockStyle.Fill;
-            this.txtParamValue.Margin = new System.Windows.Forms.Padding(4, 22, 4, 22);
-            this.txtParamValue.Name = "txtParamValue";
-            this.txtParamValue.TextAlign = System.Windows.Forms.HorizontalAlignment.Center;
-            this.txtParamValue.TabIndex = 1;
-
-            this.toggleSwitch1.Checked = true;
-            this.toggleSwitch1.Dock = System.Windows.Forms.DockStyle.Fill;
-            this.toggleSwitch1.Font = new System.Drawing.Font("微软雅黑", 8.5F);
-            this.toggleSwitch1.Margin = new System.Windows.Forms.Padding(10, 12, 10, 12);
-            this.toggleSwitch1.Name = "toggleSwitch1";
-            this.toggleSwitch1.Size = new System.Drawing.Size(128, 48);
-            this.toggleSwitch1.TabIndex = 2;
-            this.toggleSwitch1.Text = "演示模式";
-
+            toggleSwitch1.Checked = true;
+            toggleSwitch1.Dock = System.Windows.Forms.DockStyle.Fill;
+            toggleSwitch1.Font = new System.Drawing.Font("微软雅黑", 8.5F);
+            toggleSwitch1.Location = new System.Drawing.Point(1634, 5);
+            toggleSwitch1.Margin = new System.Windows.Forms.Padding(12, 4, 6, 4);
+            toggleSwitch1.Name = "toggleSwitch1";
+            toggleSwitch1.Size = new System.Drawing.Size(132, 38);
+            toggleSwitch1.TabIndex = 2;
+            toggleSwitch1.Text = "演示模式";
             // 
-            // tlpCounts —— OK / NG / 总数，按整帧计（一帧一个产品）
+            // tlpDual
             // 
-            this.tlpCounts.ColumnCount = 3;
-            this.tlpCounts.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 33F));
-            this.tlpCounts.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 33F));
-            this.tlpCounts.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 34F));
-            this.tlpCounts.Controls.Add(this.lblOkCount, 0, 0);
-            this.tlpCounts.Controls.Add(this.lblNgCount, 1, 0);
-            this.tlpCounts.Controls.Add(this.lblTotalCount, 2, 0);
-            this.tlpCounts.Dock = System.Windows.Forms.DockStyle.Fill;
-            this.tlpCounts.Margin = new System.Windows.Forms.Padding(4, 0, 4, 0);
-            this.tlpCounts.Name = "tlpCounts";
-            this.tlpCounts.RowCount = 1;
-            this.tlpCounts.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 100F));
-            this.tlpCounts.Size = new System.Drawing.Size(308, 72);
-            this.tlpCounts.TabIndex = 3;
-
-            this.lblOkCount.Dock = System.Windows.Forms.DockStyle.Fill;
-            this.lblOkCount.Font = new System.Drawing.Font("微软雅黑", 9.5F, System.Drawing.FontStyle.Bold);
-            this.lblOkCount.ForeColor = System.Drawing.Color.FromArgb(59, 109, 17);
-            this.lblOkCount.Margin = new System.Windows.Forms.Padding(0);
-            this.lblOkCount.Name = "lblOkCount";
-            this.lblOkCount.Text = "OK: 0";
-            this.lblOkCount.TextAlign = System.Drawing.ContentAlignment.MiddleCenter;
-
-            this.lblNgCount.Dock = System.Windows.Forms.DockStyle.Fill;
-            this.lblNgCount.Font = new System.Drawing.Font("微软雅黑", 9.5F, System.Drawing.FontStyle.Bold);
-            this.lblNgCount.ForeColor = System.Drawing.Color.FromArgb(163, 45, 45);
-            this.lblNgCount.Margin = new System.Windows.Forms.Padding(0);
-            this.lblNgCount.Name = "lblNgCount";
-            this.lblNgCount.Text = "NG: 0";
-            this.lblNgCount.TextAlign = System.Drawing.ContentAlignment.MiddleCenter;
-
-            this.lblTotalCount.Dock = System.Windows.Forms.DockStyle.Fill;
-            this.lblTotalCount.Font = new System.Drawing.Font("微软雅黑", 9.5F, System.Drawing.FontStyle.Bold);
-            this.lblTotalCount.Margin = new System.Windows.Forms.Padding(0);
-            this.lblTotalCount.Name = "lblTotalCount";
-            this.lblTotalCount.Text = "总数: 0";
-            this.lblTotalCount.TextAlign = System.Drawing.ContentAlignment.MiddleCenter;
-
-            this.btnResetStats.Dock = System.Windows.Forms.DockStyle.Fill;
-            this.btnResetStats.Margin = new System.Windows.Forms.Padding(6, 18, 2, 18);
-            this.btnResetStats.Name = "btnResetStats";
-            this.btnResetStats.Size = new System.Drawing.Size(84, 36);
-            this.btnResetStats.TabIndex = 4;
-            this.btnResetStats.Text = "清除";
-            this.btnResetStats.UseVisualStyleBackColor = true;
-
+            tlpDual.ColumnCount = 2;
+            tlpDual.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 50F));
+            tlpDual.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 50F));
+            tlpDual.Dock = System.Windows.Forms.DockStyle.Fill;
+            tlpDual.Location = new System.Drawing.Point(4, 80);
+            tlpDual.Margin = new System.Windows.Forms.Padding(4, 2, 4, 2);
+            tlpDual.Name = "tlpDual";
+            tlpDual.RowCount = 1;
+            tlpDual.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 100F));
+            tlpDual.Size = new System.Drawing.Size(1773, 996);
+            tlpDual.TabIndex = 1;
             // 
-            // tlpDual —— 左右两个点位工作区，PointPanel 在代码里创建后挂进来
+            // tlpBottom
             // 
-            this.tlpDual.ColumnCount = 2;
-            this.tlpDual.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 50F));
-            this.tlpDual.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 50F));
-            this.tlpDual.Dock = System.Windows.Forms.DockStyle.Fill;
-            this.tlpDual.Margin = new System.Windows.Forms.Padding(4, 3, 4, 3);
-            this.tlpDual.Name = "tlpDual";
-            this.tlpDual.RowCount = 1;
-            this.tlpDual.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 100F));
-            this.tlpDual.Size = new System.Drawing.Size(1773, 843);
-            this.tlpDual.TabIndex = 1;
-
-            this.txtLog.Dock = System.Windows.Forms.DockStyle.Fill;
-            this.txtLog.Margin = new System.Windows.Forms.Padding(4, 3, 4, 4);
-            this.txtLog.Name = "txtLog";
-            this.txtLog.Size = new System.Drawing.Size(1773, 185);
-            this.txtLog.TabIndex = 2;
-
+            tlpBottom.ColumnCount = 2;
+            tlpBottom.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 100F));
+            tlpBottom.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 44F));
+            tlpBottom.Controls.Add(txtLog, 0, 0);
+            tlpBottom.Controls.Add(btnClearLog, 1, 0);
+            tlpBottom.Dock = System.Windows.Forms.DockStyle.Fill;
+            tlpBottom.Location = new System.Drawing.Point(4, 1080);
+            tlpBottom.Margin = new System.Windows.Forms.Padding(4, 2, 4, 4);
+            tlpBottom.Name = "tlpBottom";
+            tlpBottom.RowCount = 1;
+            tlpBottom.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 100F));
+            tlpBottom.Size = new System.Drawing.Size(1773, 117);
+            tlpBottom.TabIndex = 2;
+            // 
+            // txtLog
+            // 
+            txtLog.Dock = System.Windows.Forms.DockStyle.Fill;
+            txtLog.Location = new System.Drawing.Point(0, 0);
+            txtLog.LogPath = "./Data/Log.log";
+            txtLog.Margin = new System.Windows.Forms.Padding(0, 0, 4, 0);
+            txtLog.Name = "txtLog";
+            txtLog.Size = new System.Drawing.Size(1725, 117);
+            txtLog.TabIndex = 0;
+            // 
+            // btnClearLog
+            // 
+            btnClearLog.Dock = System.Windows.Forms.DockStyle.Fill;
+            btnClearLog.Location = new System.Drawing.Point(1731, 2);
+            btnClearLog.Margin = new System.Windows.Forms.Padding(2, 2, 0, 2);
+            btnClearLog.Name = "btnClearLog";
+            btnClearLog.Size = new System.Drawing.Size(42, 113);
+            btnClearLog.TabIndex = 1;
+            btnClearLog.Text = "清理日志";
+            btnClearLog.UseVisualStyleBackColor = true;
             // 
             // MainForm
             // 
-            this.AutoScaleDimensions = new System.Drawing.SizeF(7F, 17F);
-            this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
-            this.ClientSize = new System.Drawing.Size(1781, 1201);
-            this.Controls.Add(this.tlpRoot);
-            this.Font = new System.Drawing.Font("微软雅黑", 9F);
-            this.MinimumSize = new System.Drawing.Size(1280, 860);
-            this.Name = "MainForm";
-            this.StartPosition = System.Windows.Forms.FormStartPosition.CenterScreen;
-            this.Text = "偏移显示";
-
-            this.tlpRoot.ResumeLayout(false);
-            this.tlpDual.ResumeLayout(false);
-            this.tlpCounts.ResumeLayout(false);
-            this.tlpTol.ResumeLayout(false);
-            this.tlpTol.PerformLayout();
-            this.tlpParse.ResumeLayout(false);
-            this.tlpParse.PerformLayout();
-            this.groupParse.ResumeLayout(false);
-            this.tlpCommonBottom.ResumeLayout(false);
-            this.tlpCommonTop.ResumeLayout(false);
-            this.tlpCommon.ResumeLayout(false);
-            this.ResumeLayout(false);
+            AutoScaleDimensions = new System.Drawing.SizeF(11F, 24F);
+            AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
+            ClientSize = new System.Drawing.Size(1781, 1201);
+            Controls.Add(tlpRoot);
+            Font = new System.Drawing.Font("微软雅黑", 9F);
+            MainMenuStrip = menuMain;
+            MinimumSize = new System.Drawing.Size(1700, 900);
+            Name = "MainForm";
+            StartPosition = System.Windows.Forms.FormStartPosition.CenterScreen;
+            Text = "rrd";
+            menuMain.ResumeLayout(false);
+            menuMain.PerformLayout();
+            tlpRoot.ResumeLayout(false);
+            tlpRoot.PerformLayout();
+            tlpCommon.ResumeLayout(false);
+            tlpCommonTop.ResumeLayout(false);
+            tlpBottom.ResumeLayout(false);
+            ResumeLayout(false);
         }
 
         #endregion
 
+        private System.Windows.Forms.MenuStrip menuMain;
+        private System.Windows.Forms.ToolStripMenuItem menuSetup;
+        private System.Windows.Forms.ToolStripMenuItem menuComm;
+        private System.Windows.Forms.ToolStripMenuItem menuRecv;
+        private System.Windows.Forms.ToolStripMenuItem menuParams;
+        private System.Windows.Forms.ToolStripMenuItem menuCam1;
+        private System.Windows.Forms.ToolStripMenuItem menuCam2;
+        private System.Windows.Forms.ToolStripMenuItem menuHelp;
+        private System.Windows.Forms.ToolStripMenuItem menuGuide;
+        private System.Windows.Forms.ToolStripMenuItem menuManual;
+
         private System.Windows.Forms.TableLayoutPanel tlpRoot;
         private System.Windows.Forms.TableLayoutPanel tlpCommon;
         private System.Windows.Forms.TableLayoutPanel tlpCommonTop;
-        private System.Windows.Forms.TableLayoutPanel tlpCommonBottom;
         private System.Windows.Forms.TableLayoutPanel tlpDual;
-        private System.Windows.Forms.TableLayoutPanel tlpTol;
-        private System.Windows.Forms.TableLayoutPanel tlpCounts;
-        private System.Windows.Forms.TableLayoutPanel tlpParse;
-        private System.Windows.Forms.GroupBox groupParse;
+        private System.Windows.Forms.TableLayoutPanel tlpBottom;
 
-        private System.Windows.Forms.Button button1;
-        private System.Windows.Forms.Button button3;
-        private System.Windows.Forms.Button btnGuide;
-        private System.Windows.Forms.Button btnResetStats;
+        private System.Windows.Forms.Button btnClearLog;
 
         private System.Windows.Forms.Label label1;
         private System.Windows.Forms.Label label2;
-        private System.Windows.Forms.Label label3;
-        private System.Windows.Forms.Label label4;
-        private System.Windows.Forms.Label label5;
-        private System.Windows.Forms.Label label6;
-        private System.Windows.Forms.Label label7;
-        private System.Windows.Forms.Label label8;
-        private System.Windows.Forms.Label label8Method;
-        private System.Windows.Forms.Label lblParamName;
-        private System.Windows.Forms.Label lblMethodDesc;
-        private System.Windows.Forms.Label lblOkCount;
-        private System.Windows.Forms.Label lblNgCount;
-        private System.Windows.Forms.Label lblTotalCount;
 
-        private System.Windows.Forms.TextBox textBox1;
-        private System.Windows.Forms.ComboBox textBox2;
-        private System.Windows.Forms.ComboBox textBox3;
-        private System.Windows.Forms.TextBox textBox4;
-        private System.Windows.Forms.TextBox textBox5;
-        private System.Windows.Forms.TextBox textBox6;
-        private System.Windows.Forms.TextBox txtParamValue;
-        private System.Windows.Forms.ComboBox comboBox1;
-        private System.Windows.Forms.CheckBox chkStrictParse;
 
         private VisionClosed.ToggleSwitch toggleSwitch1;
         private VisionClosed.UserControl_Log txtLog;

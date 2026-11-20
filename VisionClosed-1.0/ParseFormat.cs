@@ -120,6 +120,39 @@ namespace VisionClosed
         public string[] AutoTokens(string line) =>
             line.Split(AutoSeps, StringSplitOptions.RemoveEmptyEntries);
 
+        /// <summary>
+        /// 把下拉框/配置文件里保存的「显示文本」还原成真实字符：
+        /// 「（空格）」→ 空格，「\\r\\n」→ 回车换行，「（无）」→ 空。
+        /// 弹窗和主窗体共用这一份，免得两边各写一套映射走偏。
+        /// </summary>
+        public static string Decode(string text)
+        {
+            if (text == null) return "";
+            switch (text.Trim())
+            {
+                case "（无）":
+                case "(无)":
+                case "无":
+                    return "";
+                case "（空格）":
+                case "(空格)":
+                    return " ";
+                case "（Tab）":
+                case "(Tab)":
+                    return "\t";
+                case "\\r\\n":
+                    return "\r\n";
+                case "\\n":
+                    return "\n";
+                case "\\r":
+                    return "\r";
+                case "\\t":
+                    return "\t";
+                default:
+                    return text;
+            }
+        }
+
         /// <summary>界面示例，一眼看出这套格式长什么样</summary>
         public string Sample()
         {

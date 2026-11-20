@@ -7,9 +7,10 @@ using System.Windows.Forms;
 namespace VisionClosed
 {
     /// <summary>
-    /// 一个点位的完整工作区：状态头 + 一张大图 + 六张小图 + 本点位自己的补偿输出参数。
-    /// 两个点位各建一个实例，数据缓冲、滤波状态、出口参数互不影响；
-    /// 只共用外面的「判定半径 / 显示范围 / 采样数量 / 补偿方法」这几项整机参数。
+    /// 一个点位的完整工作区：状态头 + 一张大图 + 六张小图 + OK·NG 计数行。
+    /// 两个点位各建一个实例，图表形式 / 基准值 / X·Y 判定范围 / 显示范围 / 采样数量 / OK·NG 计数 /
+    /// 补偿方法及全部补偿参数各留各的；参数编辑统一走「参数设置」弹窗（PointSettingsForm），
+    /// 面板上不再摆参数输入框。外面共用「解析格式、下发格式」这几项整机设置。
     /// </summary>
     public class PointPanel : UserControl
     {
@@ -27,7 +28,7 @@ namespace VisionClosed
 
         private static readonly string[] ModeBrief =
         {
-            "散点图  |  X:Y 分量落点，圆内 OK / 圆外 NG，金圈=本批补偿值，看分布是否居中",
+            "散点图  |  偏移落点（原始值减基准），框内 OK / 框外 NG，金圈=本批补偿值",
             "CPK  |  X:偏移距离  Y:样本频数，柱高之和 = n，单边 Cpu≥1.33 合格",
             "距离趋势  |  X:帧号  Y:偏移距离，看漂移、突变与超差",
             "分量柱状  |  X:帧号  Y:分量偏移，左 X 右 Y 两根柱看正负 bias",
@@ -53,23 +54,48 @@ namespace VisionClosed
 
         private readonly Label _lblXy;
         private readonly Label _lblComp;
-        private readonly Label _lblJudge;
 
-        private CheckBox _chkSend;
-        private TextBox _txtDeadband;
-        private TextBox _txtGainX, _txtGainY;
-        private TextBox _txtOffX, _txtOffY;
-        private TextBox _txtMaxStep;
-        private ComboBox _cboDir;
+        private Label _lblOk, _lblNg, _lblTotal;
+
+        // 参数已收进菜单「参数设置」弹窗（PointSettingsForm），面板上只留计数与清除
+        private bool _sendEnabled;
+        private bool _sendAngleEnabled;
+        private bool _invert;
 
         private ChartMode _mode = ChartMode.Scatter;
         private bool _loading = true;
 
+        /// <summary>本点位基准值：相机原始值减去它才是真实偏移（X/Y 共用一个基准，角度基准固定 0）</summary>
+        public double BaseOffset { get; private set; } = 0.5D;
+
+        /// <summary>判定范围按相机「原始值」：X ∈ [XLower, XUpper] 且 Y ∈ [YLower, YUpper] 才算 OK</summary>
+        public double XLower { get; private set; } = 0.2D;
+        public double XUpper { get; private set; } = 1.1D;
+        public double YLower { get; private set; } = 0.2D;
+        public double YUpper { get; private set; } = 0.9D;
+
+        /// <summary>本点位图表显示范围（±）</summary>
+        public double DisplayRange { get; private set; } = 100D;
+
+        /// <summary>本点位采样数量：攒够这么多个偏差算一次补偿</summary>
+        public int Samples { get; private set; } = 20;
+
+        /// <summary>本点位计数（一帧算一个产品）</summary>
+        public int OkCount { get; private set; }
+        public int NgCount { get; private set; }
+        public int TotalCount { get { return OkCount + NgCount; } }
+
         /// <summary>本点位任意参数被改动</summary>
         public event EventHandler ParamsChanged;
 
-        /// <summary>「发送补偿值」勾选状态</summary>
-        public bool SendEnabled { get { return _chkSend.Checked; } }
+        /// <summary>「发送补偿值」勾选状态（在参数设置弹窗里改）</summary>
+        public bool SendEnabled { get { return _sendEnabled; } }
+
+        /// <summary>「发送角度补偿」勾选状态：勾选后下发报文角度位发算出的角度补偿值，不勾固定发 0</summary>
+        public bool SendAngleEnabled { get { return _sendAngleEnabled; } }
+
+        /// <summary>输出方向：true = 反向（发修正量）</summary>
+        public bool Invert { get { return _invert; } }
 
         public PointPanel(string pointName, string prefix, Color accent, Color accentLight)
         {
@@ -100,30 +126,21 @@ namespace VisionClosed
                 Font = new Font("Microsoft YaHei UI", 9F, FontStyle.Regular),
                 Margin = new Padding(4, 0, 4, 0)
             };
-            _lblJudge = new Label
-            {
-                AutoSize = false,
-                Dock = DockStyle.Fill,
-                Text = "等待",
-                TextAlign = ContentAlignment.MiddleCenter,
-                BackColor = Color.Gainsboro,
-                ForeColor = Color.White,
-                Font = new Font("Microsoft YaHei UI", 9F, FontStyle.Bold),
-                Margin = new Padding(4, 2, 4, 2)
-            };
+
+
+
 
             var header = new TableLayoutPanel
             {
-                ColumnCount = 4,
+                ColumnCount = 3,
                 RowCount = 1,
                 Dock = DockStyle.Fill,
                 BackColor = accentLight,
                 Margin = new Padding(0)
             };
-            header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 92F));
+            header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 204F));
             header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
             header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-            header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 68F));
             header.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
 
             var lblTitle = new Label
@@ -139,7 +156,6 @@ namespace VisionClosed
             header.Controls.Add(lblTitle, 0, 0);
             header.Controls.Add(_lblXy, 1, 0);
             header.Controls.Add(_lblComp, 2, 0);
-            header.Controls.Add(_lblJudge, 3, 0);
 
             _big = new OffsetChart
             {
@@ -149,7 +165,6 @@ namespace VisionClosed
                 Compact = false,
                 DataSource = Data,
                 DisplayRange = 100D,
-                Tolerance = 10D,
                 Mode = ChartMode.Scatter,
                 Margin = new Padding(2, 2, 2, 2)
             };
@@ -177,8 +192,7 @@ namespace VisionClosed
                     Cursor = Cursors.Hand,
                     DataSource = Data,
                     DisplayRange = 100D,
-                    Tolerance = 10D,
-                    Mode = SmallModes[i],
+                        Mode = SmallModes[i],
                     Picked = i == 0,
                     Margin = new Padding(2)
                 };
@@ -187,7 +201,7 @@ namespace VisionClosed
                 tlpSmall.Controls.Add(c, i, 0);
             }
 
-            TableLayoutPanel tlpParams = BuildParams(accent);
+            TableLayoutPanel tlpBase = BuildCountsRow();
 
             var root = new TableLayoutPanel
             {
@@ -199,201 +213,218 @@ namespace VisionClosed
             root.RowStyles.Add(new RowStyle(SizeType.Absolute, 28F));
             root.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
             root.RowStyles.Add(new RowStyle(SizeType.Absolute, 132F));
-            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 226F));
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 42F));
             root.Controls.Add(header, 0, 0);
             root.Controls.Add(_big, 0, 1);
             root.Controls.Add(tlpSmall, 0, 2);
-            root.Controls.Add(tlpParams, 0, 3);
+            root.Controls.Add(tlpBase, 0, 3);
 
             Controls.Add(root);
             _big.HintText = ModeBrief[0];
+            SyncRangeBox();          //把默认基准/范围同步成图表公差框
             _loading = false;
         }
 
-        private TableLayoutPanel BuildParams(Color accent)
+        /// <summary>
+        /// 小图下面这一条：本点位 OK·NG 计数 + 清除。设置类参数已收进菜单「参数设置」弹窗。
+        /// </summary>
+        private TableLayoutPanel BuildCountsRow()
         {
-            var pnlGain = new TableLayoutPanel { ColumnCount = 4, RowCount = 1, Dock = DockStyle.Fill, Margin = new Padding(0) };
-            pnlGain.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 18F));
-            pnlGain.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
-            pnlGain.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 18F));
-            pnlGain.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
-            pnlGain.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
-            _txtGainX = NumBox("1.000");
-            _txtGainY = NumBox("1.000");
-            pnlGain.Controls.Add(TagLabel("X"), 0, 0);
-            pnlGain.Controls.Add(_txtGainX, 1, 0);
-            pnlGain.Controls.Add(TagLabel("Y"), 2, 0);
-            pnlGain.Controls.Add(_txtGainY, 3, 0);
+            _lblOk = CountLabel("OK: 0", Color.FromArgb(59, 109, 17));
+            _lblNg = CountLabel("NG: 0", Color.FromArgb(163, 45, 45));
+            _lblTotal = CountLabel("总数: 0", Color.FromArgb(60, 60, 60));
 
-            var pnlOffset = new TableLayoutPanel { ColumnCount = 4, RowCount = 1, Dock = DockStyle.Fill, Margin = new Padding(0) };
-            pnlOffset.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 18F));
-            pnlOffset.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
-            pnlOffset.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 18F));
-            pnlOffset.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
-            pnlOffset.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
-            _txtOffX = NumBox("0.000");
-            _txtOffY = NumBox("0.000");
-            pnlOffset.Controls.Add(TagLabel("X"), 0, 0);
-            pnlOffset.Controls.Add(_txtOffX, 1, 0);
-            pnlOffset.Controls.Add(TagLabel("Y"), 2, 0);
-            pnlOffset.Controls.Add(_txtOffY, 3, 0);
+            // 三个计数放进一个等分小面板，横向窄一点也不会把数字切掉
+            var pnlCounts = new TableLayoutPanel
+            {
+                ColumnCount = 3,
+                RowCount = 1,
+                Dock = DockStyle.Fill,
+                Margin = new Padding(0)
+            };
+            pnlCounts.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33F));
+            pnlCounts.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33F));
+            pnlCounts.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 34F));
+            pnlCounts.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+            pnlCounts.Controls.Add(_lblOk, 0, 0);
+            pnlCounts.Controls.Add(_lblNg, 1, 0);
+            pnlCounts.Controls.Add(_lblTotal, 2, 0);
 
-            _txtDeadband = NumBox("0.000");
-            _txtMaxStep = NumBox("0.000");
-            _cboDir = new ComboBox
+            var btnClear = new Button
             {
                 Dock = DockStyle.Fill,
-                DropDownStyle = ComboBoxStyle.DropDownList,
-                Margin = new Padding(4, 2, 4, 2)
+                Text = "清除",
+                Margin = new Padding(6, 6, 2, 6)
             };
-            _cboDir.Items.AddRange(new object[] { "正向（发偏差）", "反向（发修正量）" });
-            _cboDir.SelectedIndex = 0;
-
-            _chkSend = new CheckBox
-            {
-                AutoSize = false,
-                Dock = DockStyle.Fill,
-                Text = "发送补偿值（本点位参与下发）",
-                Margin = new Padding(6, 0, 4, 0)
-            };
+            btnClear.Click += delegate { ClearAll(); };
 
             var tlp = new TableLayoutPanel
             {
                 ColumnCount = 2,
-                RowCount = 7,
+                RowCount = 1,
                 Dock = DockStyle.Fill,
-                Margin = new Padding(2)
+                Margin = new Padding(2, 0, 2, 0)
             };
-            tlp.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 108F));
             tlp.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-            tlp.RowStyles.Add(new RowStyle(SizeType.Absolute, 20F));
-            tlp.RowStyles.Add(new RowStyle(SizeType.Absolute, 28F));
-            tlp.RowStyles.Add(new RowStyle(SizeType.Absolute, 30F));
-            tlp.RowStyles.Add(new RowStyle(SizeType.Absolute, 32F));
-            tlp.RowStyles.Add(new RowStyle(SizeType.Absolute, 32F));
-            tlp.RowStyles.Add(new RowStyle(SizeType.Absolute, 30F));
-            tlp.RowStyles.Add(new RowStyle(SizeType.Absolute, 32F));
+            tlp.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 64F));
+            tlp.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
 
-            var lblOutTitle = new Label
-            {
-                AutoSize = false,
-                Dock = DockStyle.Fill,
-                Text = PointName + " · 补偿输出（只作用于本点位）",
-                TextAlign = ContentAlignment.MiddleLeft,
-                ForeColor = accent,
-                Font = new Font("Microsoft YaHei UI", 9F, FontStyle.Bold),
-                Margin = new Padding(2, 0, 0, 0)
-            };
-            tlp.SetColumnSpan(lblOutTitle, 2);
-            tlp.SetColumnSpan(_chkSend, 2);
-            tlp.Controls.Add(lblOutTitle, 0, 0);
-            tlp.Controls.Add(_chkSend, 0, 1);
-            tlp.Controls.Add(RowLabel("死区阈值"), 0, 2);
-            tlp.Controls.Add(_txtDeadband, 1, 2);
-            tlp.Controls.Add(RowLabel("补偿系数 (X/Y)"), 0, 3);
-            tlp.Controls.Add(pnlGain, 1, 3);
-            tlp.Controls.Add(RowLabel("补偿值 (X/Y)"), 0, 4);
-            tlp.Controls.Add(pnlOffset, 1, 4);
-            tlp.Controls.Add(RowLabel("单步限幅"), 0, 5);
-            tlp.Controls.Add(_txtMaxStep, 1, 5);
-            tlp.Controls.Add(RowLabel("输出方向"), 0, 6);
-            tlp.Controls.Add(_cboDir, 1, 6);
+            tlp.Controls.Add(pnlCounts, 0, 0);
+            tlp.Controls.Add(btnClear, 1, 0);
 
-            TextBox[] boxes = { _txtDeadband, _txtGainX, _txtGainY, _txtOffX, _txtOffY, _txtMaxStep };
-            for (int i = 0; i < boxes.Length; i++)
-            {
-                boxes[i].Leave += OnParamEdited;
-                boxes[i].KeyDown += OnParamKeyDown;
-            }
-            _cboDir.SelectedIndexChanged += OnParamEdited;
-            _chkSend.CheckedChanged += OnParamEdited;
-
-            _tip.SetToolTip(_chkSend, "勾选后本点位的补偿值才会写进下发报文；不勾 = 这一路永远发 0（等于只监视不修正），另一路照常下发");
-            _tip.SetToolTip(_txtDeadband, "死区（不灵敏区）：本批偏差模长小于它就不做动态修正，本路发 0。0 = 关。用来避免追着噪声来回补");
-            _tip.SetToolTip(_txtGainX, "补偿系数 X：偏差 × 系数 得到下发量。0.2~1.0，小于 1 相当于阻尼，抑制过冲；1 = 原样输出");
-            _tip.SetToolTip(_txtGainY, "补偿系数 Y：同 X，两轴各自独立");
-            _tip.SetToolTip(_txtOffX, "补偿值（附加偏置）X：直接加在算出的补偿值上的固定修正，正负均可，用来消掉标定残留的零点偏差");
-            _tip.SetToolTip(_txtOffY, "补偿值（附加偏置）Y：同 X，两轴各自独立");
-            _tip.SetToolTip(_txtMaxStep, "单步限幅：一次下发补偿向量的模长上限，超出按等比缩放、方向不变。0 = 不限");
-            _tip.SetToolTip(_cboDir, "正向 = 发偏差本身；反向 = 发 −偏差。机械手臂那侧要的是「修正量」而不是「偏差」时选反向");
+            _tip.SetToolTip(_lblOk, "原始值落在弹窗里配的 X/Y 范围内记 OK（与报文标志无关）");
+            _tip.SetToolTip(_lblNg, "原始值超出弹窗里配的 X/Y 范围记 NG（与报文标志无关）");
+            _tip.SetToolTip(btnClear, "只清本点位的落点数据、半批采样与本点位计数，另一路照常");
 
             return tlp;
         }
 
-        private static Label RowLabel(string text) => new Label
+        private static Label CountLabel(string text, Color fore)
         {
-            AutoSize = false,
-            Dock = DockStyle.Fill,
-            Text = text,
-            TextAlign = ContentAlignment.MiddleLeft,
-            Margin = new Padding(2, 0, 0, 0)
-        };
-
-        private static Label TagLabel(string text) => new Label
-        {
-            AutoSize = false,
-            Dock = DockStyle.Fill,
-            Text = text,
-            TextAlign = ContentAlignment.MiddleCenter,
-            ForeColor = Color.FromArgb(95, 94, 90),
-            Margin = new Padding(0)
-        };
-
-        private static TextBox NumBox(string text) => new TextBox
-        {
-            Dock = DockStyle.Fill,
-            Text = text,
-            TextAlign = HorizontalAlignment.Center,
-            Margin = new Padding(4, 2, 4, 2)
-        };
-
-        private void OnParamKeyDown(object sender, KeyEventArgs e)
-        {
-            if (e.KeyCode != Keys.Enter) return;
-            e.SuppressKeyPress = true;
-            ApplyParams();
+            return new Label
+            {
+                AutoSize = false,
+                Dock = DockStyle.Fill,
+                Text = text,
+                TextAlign = ContentAlignment.MiddleCenter,
+                ForeColor = fore,
+                Font = new Font("Microsoft YaHei UI", 9F, FontStyle.Bold),
+                Margin = new Padding(2, 0, 2, 0)
+            };
         }
 
-        private void OnParamEdited(object sender, EventArgs e)
+        /// <summary>
+        /// 参数设置弹窗（PointSettingsForm）确定后一次性写入本点位全部参数。
+        /// 数值在弹窗里已校验，这里只做限幅兜底；发送补偿勾选会经 ParamsChanged 触发通道校验。
+        /// </summary>
+        public void ApplyDialogParams(double range, int samples, bool send,
+                                      double deadband, double gainX, double gainY,
+                                      double offsetX, double offsetY, double maxStep, bool invert)
         {
-            ApplyParams();
-        }
+            SetDisplayRange(Clamp(range, 0.1, 10000));
 
-        /// <summary>把界面上的数值写进本点位的滤波器</summary>
-        public void ApplyParams()
-        {
-            double d;
-            if (TryNum(_txtDeadband, out d)) Filter.Deadband = Clamp(d, 0, 10000);
-            if (TryNum(_txtGainX, out d)) Filter.GainX = Clamp(d, 0.2, 1.0);
-            if (TryNum(_txtGainY, out d)) Filter.GainY = Clamp(d, 0.2, 1.0);
-            if (TryNum(_txtOffX, out d)) Filter.OffsetX = Clamp(d, -10000, 10000);
-            if (TryNum(_txtOffY, out d)) Filter.OffsetY = Clamp(d, -10000, 10000);
-            if (TryNum(_txtMaxStep, out d)) Filter.MaxStep = Clamp(d, 0, 10000);
-            Filter.Invert = _cboDir.SelectedIndex == 1;
+            samples = (int)Clamp(samples, 2, 20000);
+            if (samples != Samples)
+            {
+                Samples = samples;
+                Filter.Reset();         // 采样数量变了，半批的数据作废
+            }
 
+            _sendEnabled = send;
+            Filter.Deadband = Clamp(deadband, 0, 10000);
+            Filter.GainX = Clamp(gainX, 0.2, 1.0);
+            Filter.GainY = Clamp(gainY, 0.2, 1.0);
+            Filter.OffsetX = Clamp(offsetX, -10000, 10000);
+            Filter.OffsetY = Clamp(offsetY, -10000, 10000);
+            Filter.MaxStep = Clamp(maxStep, 0, 10000);
+            Filter.Invert = invert;
+            _invert = invert;
+
+            RefreshCounts();
             if (_loading) return;
             EventHandler h = ParamsChanged;
             if (h != null) h(this, EventArgs.Empty);
         }
 
-        /// <summary>整机公共参数：补偿方法、方法参数同步到本点位</summary>
-        public void ApplyShared(CompMethod method, double smoothAlpha, double limitRadius)
+        /// <summary>
+        /// 参数设置弹窗确定后写入角度补偿通道：发送开关 + 角度自己的死区/系数/偏置/单步限幅。
+        /// 角度参数与 X/Y 出口参数完全独立；改参数不清半批（角度窗口由判定联动自然过滤）。
+        /// </summary>
+        public void ApplyDialogAngle(bool sendAngle, double deadband, double gain,
+                                     double offset, double maxStep)
         {
-            Filter.Method = method;
-            Filter.SmoothAlpha = smoothAlpha;
-            Filter.LimitRadius = limitRadius;
+            _sendAngleEnabled = sendAngle;
+            Filter.AngleDeadband = Clamp(deadband, 0, 10000);
+            Filter.AngleGain = Clamp(gain, 0.2, 1.0);
+            Filter.AngleOffset = Clamp(offset, -10000, 10000);
+            Filter.AngleMaxStep = Clamp(maxStep, 0, 10000);
         }
 
-        public void SetTolerance(double v)
+        /// <summary>
+        /// 参数设置弹窗确定后写入本点位的补偿方法与该方法的参数（每点位各一份，不再整机共用）。
+        /// </summary>
+        public void ApplyDialogMethod(CompMethod method, double alpha, double limitRadius)
         {
-            _big.Tolerance = v;
-            for (int i = 0; i < _small.Length; i++) _small[i].Tolerance = v;
+            if (method != Filter.Method) Filter.Reset();
+            Filter.Method = method;
+            Filter.SmoothAlpha = Clamp(alpha, 0.1, 1.0);
+            Filter.LimitRadius = Clamp(limitRadius, 1, 10000);
+        }
+
+        /// <summary>本地判定：相机原始值落在 X/Y 范围内才算 OK（基准与范围都是分点位参数）</summary>
+        public bool InXyRange(float rawX, float rawY)
+        {
+            return rawX >= XLower && rawX <= XUpper && rawY >= YLower && rawY <= YUpper;
+        }
+
+        /// <summary>参数弹窗确定后写入基准值与判定范围（原始值域），并同步图表公差框</summary>
+        public void ApplyDialogRange(double baseOff, double xlo, double xhi, double ylo, double yhi)
+        {
+            BaseOffset = Clamp(baseOff, -10000, 10000);
+            if (xlo > xhi) { double t = xlo; xlo = xhi; xhi = t; }
+            if (ylo > yhi) { double t = ylo; ylo = yhi; yhi = t; }
+            XLower = xlo; XUpper = xhi; YLower = ylo; YUpper = yhi;
+            SyncRangeBox();
+        }
+
+        /// <summary>把判定范围换算成偏移域（减基准）同步给大图和小图的公差框</summary>
+        private void SyncRangeBox()
+        {
+            double xmin = XLower - BaseOffset, xmax = XUpper - BaseOffset;
+            double ymin = YLower - BaseOffset, ymax = YUpper - BaseOffset;
+            _big.SetRangeBox(xmin, xmax, ymin, ymax);
+            for (int i = 0; i < _small.Length; i++) _small[i].SetRangeBox(xmin, xmax, ymin, ymax);
         }
 
         public void SetDisplayRange(double v)
         {
+            if (v < 0.1) v = 0.1;
+            DisplayRange = v;
             _big.DisplayRange = v;
             for (int i = 0; i < _small.Length; i++) _small[i].DisplayRange = v;
+        }
+
+        /// <summary>记一个产品：一帧只算一次，两个点位各记各的</summary>
+        public void AddCount(bool ok)
+        {
+            if (ok) OkCount++; else NgCount++;
+            RefreshCounts();
+        }
+
+        public string DebugCountsText()
+        {
+            var sb = new System.Text.StringBuilder();
+            Label[] ls = { _lblOk, _lblNg, _lblTotal };
+            for (int i = 0; i < ls.Length; i++)
+            {
+                Size need = TextRenderer.MeasureText(ls[i].Text, ls[i].Font);
+                sb.Append(ls[i].Text).Append(" w=").Append(ls[i].Width)
+                  .Append(" need=").Append(need.Width)
+                  .Append(" font=").Append(ls[i].Font.Name).Append('/').Append(ls[i].Font.SizeInPoints)
+                  .Append("  ");
+            }
+            return sb.ToString();
+        }
+
+        /// <summary>VC_SHOT 调试用：大图坐标映射快照（临时）</summary>
+        public string DebugAxisText()
+        {
+            return _big.DebugAxisText();
+        }
+
+        public void ResetCounts()
+        {
+            OkCount = 0;
+            NgCount = 0;
+            RefreshCounts();
+        }
+
+        private void RefreshCounts()
+        {
+            if (_lblOk == null) return;
+            _lblOk.Text = "OK: " + OkCount;
+            _lblNg.Text = "NG: " + NgCount;
+            _lblTotal.Text = "总数: " + TotalCount;
         }
 
         public void SetChartMode(ChartMode mode)
@@ -408,16 +439,11 @@ namespace VisionClosed
 
         public ChartMode ChartMode { get { return _mode; } }
 
-        /// <summary>状态头：当前落点、本批补偿、本地判定（圆内 / 圆外）</summary>
+        /// <summary>状态头：当前落点、本批补偿（判定圆内/圆外徽标已按需求去掉）</summary>
         public void ShowValues(float x, float y, Point2Df comp, bool hasComp, int pending, int samples,
-                               bool suppressed, bool deadband, bool inCircle, bool hasData)
+                               bool suppressed, bool deadband, bool hasData)
         {
-            if (!hasData)
-            {
-                _lblJudge.Text = "无数据";
-                _lblJudge.BackColor = Color.Gainsboro;
-                return;
-            }
+            if (!hasData) return;
 
             _lblXy.Text = "X: " + x.ToString("F3") + "   Y: " + y.ToString("F3");
 
@@ -429,20 +455,15 @@ namespace VisionClosed
                 _lblComp.Text = "补偿: 死区内不修正";
             else
                 _lblComp.Text = "补偿: (" + comp.x.ToString("F3") + ", " + comp.y.ToString("F3") + ")";
-
-            _lblJudge.Text = inCircle ? "圆内" : "圆外";
-            _lblJudge.BackColor = inCircle ? Color.FromArgb(99, 153, 34) : Color.FromArgb(226, 75, 74);
-            _lblJudge.ForeColor = Color.White;
         }
 
         public void ClearAll()
         {
             Data.Clear();
             Filter.Reset();
+            ResetCounts();
             _lblXy.Text = "X: -   Y: -";
             _lblComp.Text = "补偿: 采集中";
-            _lblJudge.Text = "等待";
-            _lblJudge.BackColor = Color.Gainsboro;
             _big.Invalidate();
             for (int i = 0; i < _small.Length; i++) _small[i].Invalidate();
         }
@@ -456,10 +477,7 @@ namespace VisionClosed
         /// <summary>「发送补偿值」被程序改状态（例如通道没连上要退回勾选）</summary>
         public void SetSendCheckedSilently(bool on)
         {
-            bool save = _loading;
-            _loading = true;
-            _chkSend.Checked = on;
-            _loading = save;
+            _sendEnabled = on;
         }
 
         public void LoadParams(Dictionary<string, string> kv)
@@ -467,46 +485,98 @@ namespace VisionClosed
             bool save = _loading;
             _loading = true;
 
+            double d;
+            int n, c;
             string v;
-            Fill(_txtDeadband, kv, Prefix, "死区");
-            Fill(_txtGainX, kv, Prefix, "系数X");
-            Fill(_txtGainY, kv, Prefix, "系数Y");
-            Fill(_txtOffX, kv, Prefix, "偏置X");
-            Fill(_txtOffY, kv, Prefix, "偏置Y");
-            Fill(_txtMaxStep, kv, Prefix, "单步限幅");
 
-            if (kv.TryGetValue(Prefix + "发送补偿", out v)) _chkSend.Checked = v == "1";
-            if (kv.TryGetValue(Prefix + "方向", out v)) _cboDir.SelectedIndex = v == "1" ? 1 : 0;
+            if (NumParse.FromDict(kv, Prefix + "显示范围", out d)) SetDisplayRange(Clamp(d, 0.1, 10000));
 
+            // 基准值与判定范围：相机原始值减基准才是偏移；OK/NG 按原始值落 X/Y 范围
+            if (NumParse.FromDict(kv, Prefix + "基准值", out d)) BaseOffset = Clamp(d, -10000, 10000);
+            if (NumParse.FromDict(kv, Prefix + "X下限", out d)) XLower = d;
+            if (NumParse.FromDict(kv, Prefix + "X上限", out d)) XUpper = d;
+            if (NumParse.FromDict(kv, Prefix + "Y下限", out d)) YLower = d;
+            if (NumParse.FromDict(kv, Prefix + "Y上限", out d)) YUpper = d;
+            if (XLower > XUpper) { double t = XLower; XLower = XUpper; XUpper = t; }
+            if (YLower > YUpper) { double t = YLower; YLower = YUpper; YUpper = t; }
+            SyncRangeBox();
+            if (kv.TryGetValue(Prefix + "采样数量", out v) && int.TryParse(v.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out n))
+                Samples = (int)Clamp(n, 2, 20000);
+
+            if (NumParse.FromDict(kv, Prefix + "死区", out d)) Filter.Deadband = Clamp(d, 0, 10000);
+            if (NumParse.FromDict(kv, Prefix + "系数X", out d)) Filter.GainX = Clamp(d, 0.2, 1.0);
+            if (NumParse.FromDict(kv, Prefix + "系数Y", out d)) Filter.GainY = Clamp(d, 0.2, 1.0);
+            if (NumParse.FromDict(kv, Prefix + "偏置X", out d)) Filter.OffsetX = Clamp(d, -10000, 10000);
+            if (NumParse.FromDict(kv, Prefix + "偏置Y", out d)) Filter.OffsetY = Clamp(d, -10000, 10000);
+            if (NumParse.FromDict(kv, Prefix + "单步限幅", out d)) Filter.MaxStep = Clamp(d, 0, 10000);
+
+            // 角度通道独立参数（不勾「发送角度」时算出来的角度补偿也不下发）
+            if (NumParse.FromDict(kv, Prefix + "角度死区", out d)) Filter.AngleDeadband = Clamp(d, 0, 10000);
+            if (NumParse.FromDict(kv, Prefix + "角度系数", out d)) Filter.AngleGain = Clamp(d, 0.2, 1.0);
+            if (NumParse.FromDict(kv, Prefix + "角度偏置", out d)) Filter.AngleOffset = Clamp(d, -10000, 10000);
+            if (NumParse.FromDict(kv, Prefix + "角度单步", out d)) Filter.AngleMaxStep = Clamp(d, 0, 10000);
+
+            if (kv.TryGetValue(Prefix + "发送补偿", out v)) _sendEnabled = v == "1";
+            if (kv.TryGetValue(Prefix + "方向", out v)) Filter.Invert = _invert = v == "1";
+            if (kv.TryGetValue(Prefix + "发送角度", out v)) _sendAngleEnabled = v == "1";
+
+            // 补偿方法与该方法参数：分点位存；旧 ini 只有公共键，MigrateLegacyKeys 已铺成 P1_/P2_ 两份
+            int mi;
+            if (kv.TryGetValue(Prefix + "补偿方法", out v) && int.TryParse(v.Trim(), out mi)
+                && mi >= 0 && mi <= (int)CompMethod.MovingAverage)
+                Filter.Method = (CompMethod)mi;
+
+            if (NumParse.FromDict(kv, Prefix + "平滑系数", out d)) Filter.SmoothAlpha = Clamp(d, 0.1, 1.0);
+            if (NumParse.FromDict(kv, Prefix + "限幅半径", out d)) Filter.LimitRadius = Clamp(d, 1, 10000);
+
+            if (kv.TryGetValue(Prefix + "OK计数", out v) && int.TryParse(v, out c)) OkCount = c;
+            if (kv.TryGetValue(Prefix + "NG计数", out v) && int.TryParse(v, out c)) NgCount = c;
+
+            // 图表形式：每点位独立；旧 ini 只有公共键，MigrateLegacyKeys 已铺成两份
+            if (kv.TryGetValue(Prefix + "图表形式", out v))
+            {
+                int cm;
+                if (int.TryParse(v.Trim(), out cm) && cm >= 0 && cm < PreviewCount)
+                    SetChartMode((ChartMode)cm);
+            }
+
+            RefreshCounts();
             _loading = save;
-            ApplyParams();
         }
 
         public void SaveParams(Dictionary<string, string> kv)
         {
-            ApplyParams();
+            kv[Prefix + "显示范围"] = DisplayRange.ToString("0.###");
+            kv[Prefix + "基准值"] = BaseOffset.ToString("0.###");
+            kv[Prefix + "X下限"] = XLower.ToString("0.###");
+            kv[Prefix + "X上限"] = XUpper.ToString("0.###");
+            kv[Prefix + "Y下限"] = YLower.ToString("0.###");
+            kv[Prefix + "Y上限"] = YUpper.ToString("0.###");
+            kv[Prefix + "采样数量"] = Samples.ToString();
+            kv[Prefix + "OK计数"] = OkCount.ToString();
+            kv[Prefix + "NG计数"] = NgCount.ToString();
+
             kv[Prefix + "死区"] = Filter.Deadband.ToString("0.###");
             kv[Prefix + "系数X"] = Filter.GainX.ToString("0.###");
             kv[Prefix + "系数Y"] = Filter.GainY.ToString("0.###");
             kv[Prefix + "偏置X"] = Filter.OffsetX.ToString("0.###");
             kv[Prefix + "偏置Y"] = Filter.OffsetY.ToString("0.###");
             kv[Prefix + "单步限幅"] = Filter.MaxStep.ToString("0.###");
-            kv[Prefix + "发送补偿"] = _chkSend.Checked ? "1" : "0";
-            kv[Prefix + "方向"] = _cboDir.SelectedIndex == 1 ? "1" : "0";
-        }
+            kv[Prefix + "发送补偿"] = _sendEnabled ? "1" : "0";
+            kv[Prefix + "方向"] = _invert ? "1" : "0";
+            kv[Prefix + "发送角度"] = _sendAngleEnabled ? "1" : "0";
+            kv[Prefix + "角度死区"] = Filter.AngleDeadband.ToString("0.###");
+            kv[Prefix + "角度系数"] = Filter.AngleGain.ToString("0.###");
+            kv[Prefix + "角度偏置"] = Filter.AngleOffset.ToString("0.###");
+            kv[Prefix + "角度单步"] = Filter.AngleMaxStep.ToString("0.###");
 
-        private static void Fill(TextBox box, Dictionary<string, string> kv, string prefix, string key)
-        {
-            string v;
-            if (kv.TryGetValue(prefix + key, out v) && v.Length > 0) box.Text = v;
-        }
+            // 补偿方法与该方法参数（每点位各一份）
+            kv[Prefix + "补偿方法"] = ((int)Filter.Method).ToString();
+            kv[Prefix + "平滑系数"] = Filter.SmoothAlpha.ToString("0.##");
+            kv[Prefix + "限幅半径"] = Filter.LimitRadius.ToString("0.###");
 
-        private static bool TryNum(TextBox box, out double v)
-        {
-            v = 0;
-            if (box == null) return false;
-            return double.TryParse(box.Text.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out v)
-                   && !double.IsNaN(v) && !double.IsInfinity(v);
+            // 图表形式（每点位各一份，小图点击切换后保存的就是当前值）
+            kv[Prefix + "图表形式"] = ((int)_mode).ToString();
         }
 
         private static double Clamp(double v, double lo, double hi)
