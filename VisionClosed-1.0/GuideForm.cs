@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.ComponentModel;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
@@ -16,85 +15,30 @@ namespace VisionClosed
     /// 只读一份 Markdown（图表与补偿速查表.md），把里面的表格渲染成 HTML 显示；
     /// 程序里不写死表格内容，改 md 文件就等于改说明。
     /// 文件先由 csproj 复制到 exe 同目录，找不到时再向上回溯源码目录（开发时也能用）。
+    /// 界面（控件与布局）全部在 GuideForm.Designer.cs 搭建，这里只写逻辑。
     /// </summary>
-    public class GuideForm : Form
+    public partial class GuideForm : Form
     {
         private const string FileName = "图表与补偿速查表.md";
 
         private readonly string _path;
-        private readonly WebBrowser _browser = new WebBrowser();
-        private readonly Button _openButton = new Button();
-        private readonly Button _closeButton = new Button();
-        private readonly Label _sourceLabel = new Label();
-        private readonly Panel _bottom = new Panel();
-        private readonly IContainer _parts = new Container();
 
         public GuideForm()
         {
-            Text = "图表与补偿说明 · 速查表";
-            StartPosition = FormStartPosition.CenterScreen;
+            InitializeComponent();
+
+            // 窗口尺寸按屏幕自适应（业务规则，不走设计器定值）
             Rectangle area = Screen.PrimaryScreen.WorkingArea;
             Size = new Size(Math.Min(1500, area.Width - 60), Math.Min(940, area.Height - 60));
-            MinimumSize = new Size(900, 600);
-            BackColor = Color.White;
-            Font = new Font("微软雅黑", 9F);
-            ShowInTaskbar = false;
 
             _path = FindGuideFile();
+            lblSource.Text = _path == null ? "找不到速查表文件：" + FileName : "数据源：" + FileName;
+            tip.SetToolTip(lblSource, _path ?? "文件未找到，请检查 exe 同目录");
+            btnOpen.Enabled = _path != null;
 
-            // 底部工具条
-            _bottom.Dock = DockStyle.Fill;
-            _bottom.BackColor = Color.FromArgb(246, 248, 250);
-
-            _sourceLabel.AutoSize = true;
-            _sourceLabel.ForeColor = Color.FromArgb(100, 110, 120);
-            _sourceLabel.TextAlign = ContentAlignment.MiddleLeft;
-            _sourceLabel.Text = _path == null ? "找不到速查表文件：" + FileName : "数据源：" + FileName;
-            var tip = new ToolTip(_parts);
-            tip.SetToolTip(_sourceLabel, _path ?? "文件未找到，请检查 exe 同目录");
-
-            _openButton.Text = "打开 MD 文件";
-            _openButton.Size = new Size(150, 28);
-            _openButton.Enabled = _path != null;
-            _openButton.Click += OpenFile_Click;
-
-            _closeButton.Text = "关闭";
-            _closeButton.Size = new Size(90, 28);
-            _closeButton.Click += delegate { Close(); };
-
-            _bottom.Controls.AddRange(new Control[] { _sourceLabel, _openButton, _closeButton });
-            _bottom.Resize += delegate { PlaceBottom(); };
-
-            _browser.Dock = DockStyle.Fill;
-            _browser.IsWebBrowserContextMenuEnabled = false;
-            _browser.ScriptErrorsSuppressed = true;
-
-            // 用 TableLayout 分区，避开 Dock 的 z-order 坑
-            var root = new TableLayoutPanel();
-            root.Dock = DockStyle.Fill;
-            root.ColumnCount = 1;
-            root.RowCount = 2;
-            root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-            root.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
-            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 44F));
-            root.Controls.Add(_browser, 0, 0);
-            root.Controls.Add(_bottom, 0, 1);
-            Controls.Add(root);
-
-            Load += delegate
-            {
-                PlaceBottom();
-                RenderGuide();
-            };
-        }
-
-        private void PlaceBottom()
-        {
-            int w = _bottom.ClientSize.Width;
-            _closeButton.Location = new Point(w - 8 - _closeButton.Width, 8);
-            _openButton.Location = new Point(w - 8 - _closeButton.Width - 8 - _openButton.Width, 8);
-            _sourceLabel.Location = new Point(10, 14);
-            _sourceLabel.MaximumSize = new Size(Math.Max(120, _openButton.Location.X - 20), 0);
+            btnOpen.Click += OpenFile_Click;
+            btnClose.Click += delegate { Close(); };
+            Load += delegate { RenderGuide(); };
         }
 
         private void OpenFile_Click(object sender, EventArgs e)
@@ -127,13 +71,7 @@ namespace VisionClosed
                 : BuildHtml(md);
 
             // 中文全部转成数字实体，彻底避开 WebBrowser 的编码猜测
-            _browser.DocumentText = AsciiSafe(html);
-        }
-
-        protected override void Dispose(bool disposing)
-        {
-            if (disposing) _parts.Dispose();
-            base.Dispose(disposing);
+            browser.DocumentText = AsciiSafe(html);
         }
 
         // ─────────────────────────────────────────────────────────
