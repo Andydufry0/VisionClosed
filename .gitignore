@@ -29,3 +29,4 @@ windowsdesktop-runtime-*.exe
 # 系统文件
 Thumbs.db
 .DS_Store
+.workbuddy/
