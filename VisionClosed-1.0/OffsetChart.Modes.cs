@@ -739,15 +739,20 @@ namespace VisionClosed
             public string Name;      //项目名
             public bool Valid;       //n≥2 才能估 σ，否则整行显示 —
             public int N;
-            public double Mean, Sw;  //均值、组内 σ（MR̄/1.128）
-            public double Cpk;       //双边 = min(Cpu,Cpl)，单边 = Cpu
+            public double Lsl, Usl;  //规格下限/上限
+            public bool TwoSided;    //双边规格才有 Ca/Cp
+            public double Max, Min;  //样本最大/最小
+            public double Mean, Sw, S;   //均值、组内 σ（MR̄/1.128）、整体 σ（÷n）
+            public double Ca, Cp, Cpk, Ppk;
             public double YieldPct;  //合格率 %
             public double Ppm;       //百万分之不良（样本估算）
             public bool Enough;      //n≥30 才给判定
         }
 
         /// <summary>
-        /// 产品 CPK 统计表：X 分量 / Y 分量 / 偏移距离逐项列出 n、μ、组内 σ、Cpk、合格率、PPM 与判定。
+        /// 产品 CPK 统计表（照雨进 CPK 报告模板的版式，一页塞满数据）：
+        /// 上块统计表：X 分量 / Y 分量 / 偏移距离逐项 USL、LSL、n、最大、最小、μ、σ、Ca、Cp、Cpk、Ppk、合格率、PPM、判定；
+        /// 下块样本数据表：最近各帧的原始样本值按序排开，宽度装得下几列就显示几列（最大化更多），NG 样本标红。
         /// X/Y 按判定范围上下限做双边 Cpk；偏移距离按等效规格半径做单边 Cpu；
         /// σ 一律用相邻移动极差估计（MR̄/1.128，AIAG 个体值口径），与 CPK 直方图同一套算法。
         /// </summary>
@@ -760,82 +765,153 @@ namespace VisionClosed
             g.SmoothingMode = SmoothingMode.None;
             g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
 
-            int left = 10, top = 30;
-            int right = ClientSize.Width - 10, bottom = ClientSize.Height - 10;
-            if (right - left < 260 || bottom - top < 90) return;
-
-            //列宽比例：项目 | n | μ | σ(组内) | Cpk | 合格率 | PPM | 判定
-            float[] frac = { 0.16f, 0.09f, 0.12f, 0.13f, 0.11f, 0.13f, 0.11f, 0.15f };
-            string[] head = { "项目", "n", "μ", "σ(组内)", "Cpk", "合格率", "PPM", "判定" };
+            int left = 8, top = 26;
+            int right = ClientSize.Width - 8, bottom = ClientSize.Height - 8;
+            if (right - left < 300 || bottom - top < 120) return;
             int width = right - left;
-            //行高紧凑：表格不撑满整个绘图区，行高钳在 24..44，剩余空间留给底部说明
-            int rowH = Math.Max(24, Math.Min(44, (bottom - top) / 5));
 
-            //列边界
-            float[] cx = new float[frac.Length + 1];
+            // ───────── 上块：统计表 ─────────
+            string[] head =
+            {
+                "项目", "USL", "LSL", "n", "最大", "最小", "μ", "σ(组内)", "Ca", "Cp", "Cpk", "Ppk", "合格率", "PPM", "判定"
+            };
+            //列边界（第一列放项目名、最后一列放判定，都加宽；中间 13 列均分）
+            float nameW = Math.Max(64f, width * 0.10f);
+            float judgeW = Math.Max(54f, width * 0.06f);
+            float colW = (width - nameW - judgeW) / (head.Length - 2);
+            int rowH = 26;
+            int statBottom = top + rowH * 4;
+
+            float[] cx = new float[head.Length + 1];
             cx[0] = left;
-            for (int i = 0; i < frac.Length; i++) cx[i + 1] = cx[i] + frac[i] * width;
+            cx[1] = left + nameW;
+            for (int i = 2; i <= head.Length - 1; i++) cx[i] = cx[1] + (i - 1) * colW;
+            cx[head.Length] = right;
 
-            int tableBottom = top + rowH * 4;
+            //窄面板下表头用缩写，避免「σ(组内)」被裁
+            string sigmaHead = colW < 42f ? "σ" : "σ(组内)";
 
-            //表头底色
             using (SolidBrush hb = new SolidBrush(Color.FromArgb(238, 238, 238)))
                 g.FillRectangle(hb, left, top, width, rowH);
 
-            //网格线（横线 4 条 + 竖线）
             for (int i = 0; i <= 4; i++)
                 g.DrawLine(GridPen, left, top + i * rowH, right, top + i * rowH);
-            for (int i = 1; i < frac.Length; i++)
-                g.DrawLine(GridPen, cx[i], top, cx[i], tableBottom);
+            for (int i = 1; i < head.Length; i++)
+                g.DrawLine(GridPen, cx[i], top, cx[i], statBottom);
             g.DrawRectangle(BorderPen, left, top, width, rowH * 4);
 
-            //表头文字（列头居中，项目列左对齐）
+            Font tf = CaptionFont;
             for (int i = 0; i < head.Length; i++)
-                g.DrawString(head[i], TickFont, TickBrush,
-                    new RectangleF(cx[i] + 4, top + (rowH - TickFont.Height) / 2f, frac[i] * width - 8, rowH),
+                g.DrawString(i == 7 ? sigmaHead : head[i], tf, TickBrush,
+                    new RectangleF(cx[i] + 2, top + (rowH - tf.Height) / 2f, cx[i + 1] - cx[i] - 4, rowH),
                     i == 0 ? TickLeft : TickCenter);
 
-            //数据行
             for (int r = 0; r < rows.Length; r++)
             {
                 int y = top + (r + 1) * rowH;
                 CpkRowStat st = rows[r];
-                float cellH = rowH;
 
-                g.DrawString(st.Name, HintFont, TickBrush,
-                    new RectangleF(cx[0] + 4, y + (cellH - HintFont.Height) / 2f, cx[1] - cx[0] - 8, cellH), TickLeft);
+                g.DrawString(st.Name, tf, TickBrush,
+                    new RectangleF(cx[0] + 4, y + (rowH - tf.Height) / 2f, cx[1] - cx[0] - 8, rowH), TickLeft);
 
                 string[] vals =
                 {
+                    st.Valid ? st.Usl.ToString("0.###") : "—",
+                    st.Valid ? st.Lsl.ToString("0.###") : "—",
                     st.Valid ? st.N.ToString() : "—",
+                    st.Valid ? st.Max.ToString("0.###") : "—",
+                    st.Valid ? st.Min.ToString("0.###") : "—",
                     st.Valid ? st.Mean.ToString("0.###") : "—",
                     st.Valid ? st.Sw.ToString("0.###") : "—",
+                    st.Valid && st.TwoSided ? st.Ca.ToString("0.00") : "—",
+                    st.Valid && st.TwoSided ? st.Cp.ToString("0.00") : "—",
                     st.Valid ? st.Cpk.ToString("0.00") : "—",
+                    st.Valid ? st.Ppk.ToString("0.00") : "—",
                     st.Valid ? st.YieldPct.ToString("0.0") + "%" : "—",
                     st.Valid ? st.Ppm.ToString("0") : "—"
                 };
                 for (int i = 0; i < vals.Length; i++)
-                    g.DrawString(vals[i], HintFont, TickBrush,
-                        new RectangleF(cx[i + 1] + 2, y + (cellH - HintFont.Height) / 2f, cx[i + 2] - cx[i + 1] - 4, cellH),
+                    g.DrawString(vals[i], tf, TickBrush,
+                        new RectangleF(cx[i + 1] + 1, y + (rowH - tf.Height) / 2f, cx[i + 2] - cx[i + 1] - 2, rowH),
                         TickCenter);
 
                 //判定：绿 ✓ 合格 / 红 ✗ / 灰 样本不足
                 Brush jb;
                 string jt;
-                if (!st.Valid) { jb = HintBrush; jt = "样本不足"; }
-                else if (!st.Enough) { jb = HintBrush; jt = "样本不足"; }
+                if (!st.Valid || !st.Enough) { jb = HintBrush; jt = "样本不足"; }
                 else if (st.Cpk >= 1.33) { jb = OkBrush[0]; jt = "✓ 合格"; }
-                else { jb = NgBrush[0]; jt = "✗ (<1.33)"; }
-                g.DrawString(jt, TickFont, jb,
-                    new RectangleF(cx[7] + 2, y + (cellH - TickFont.Height) / 2f, cx[8] - cx[7] - 4, cellH),
+                else { jb = NgBrush[0]; jt = "✗(<1.33)"; }
+                g.DrawString(jt, tf, jb,
+                    new RectangleF(cx[head.Length - 1] + 1, y + (rowH - tf.Height) / 2f, cx[head.Length] - cx[head.Length - 1] - 2, rowH),
                     TickCenter);
             }
 
-            //底部说明：规格口径 + 判定规则
+            // ───────── 下块：样本数据表（能铺多少列铺多少） ─────────
+            int gap = 14;
+            int sy = statBottom + gap;
+
+            float sNameW = nameW;
+            float sCellW = Math.Max(26f, width * 0.03f);
+            int k = (int)((width - sNameW - 2) / sCellW);       //样本列数
+            int total = Count;
+            if (k > total) k = total;
+            if (k > OffsetData.Capacity) k = OffsetData.Capacity;
+
+            int sRowH = 22;
+            int sBottom = sy + sRowH * 4;
+
             _sb.Length = 0;
-            _sb.Append("距离 USL=").Append(_tol.ToString("0.##")).Append("（等效规格半径）  ·  判定：n≥30 且 Cpk≥1.33  ·  合格率/PPM 为主要判据");
-            g.DrawString(_sb.ToString(), HintFont, HintBrush,
-                new RectangleF(left, tableBottom + 4, width, 18), TickLeft);
+            _sb.Append("样本数据（左旧右新，红=超出规格）· 共 ").Append(total).Append(" 帧，显示最近 ").Append(k).Append(" 帧");
+            g.DrawString(_sb.ToString(), tf, HintBrush, left, sy - 2);
+            sy += 16;
+            sBottom = sy + sRowH * 4;
+
+            using (SolidBrush hb2 = new SolidBrush(Color.FromArgb(238, 238, 238)))
+                g.FillRectangle(hb2, left, sy, width, sRowH);
+
+            for (int i = 0; i <= 4; i++)
+                g.DrawLine(GridPen, left, sy + i * sRowH, right, sy + i * sRowH);
+
+            g.DrawString("样本", tf, TickBrush,
+                new RectangleF(left + 4, sy + (sRowH - tf.Height) / 2f, sNameW - 8, sRowH), TickLeft);
+            for (int j = 0; j < k; j++)
+            {
+                float x0 = left + sNameW + j * sCellW;
+                g.DrawLine(GridPen, x0, sy, x0, sBottom);
+                g.DrawString((j + 1).ToString(), tf, TickBrush,
+                    new RectangleF(x0, sy + (sRowH - tf.Height) / 2f, sCellW, sRowH), TickCenter);
+            }
+            g.DrawRectangle(BorderPen, left, sy, width, sRowH * 4);
+
+            for (int r = 0; r < 3; r++)
+            {
+                int y = sy + (r + 1) * sRowH;
+                CpkRowStat st = rows[r];
+
+                g.DrawString(st.Name, tf, TickBrush,
+                    new RectangleF(left + 4, y + (sRowH - tf.Height) / 2f, sNameW - 8, sRowH), TickLeft);
+
+                for (int j = 0; j < k; j++)
+                {
+                    float x0 = left + sNameW + j * sCellW;
+                    int idx = total - k + j;
+                    int p = _data.RingOf(idx);
+                    double v;
+                    bool ng;
+                    if (r == 0) { v = _data.Xs[p]; ng = v < st.Lsl || v > st.Usl; }
+                    else if (r == 1) { v = _data.Ys[p]; ng = v < st.Lsl || v > st.Usl; }
+                    else { v = Math.Sqrt(_data.Xs[p] * _data.Xs[p] + _data.Ys[p] * _data.Ys[p]); ng = v > st.Usl; }
+
+                    g.DrawString(v.ToString("0.###"), tf, ng ? NgBrush[0] : TickBrush,
+                        new RectangleF(x0, y + (sRowH - tf.Height) / 2f, sCellW, sRowH), TickCenter);
+                }
+            }
+
+            //底部说明：判定规则（两行短句，窄面板也不会截断）
+            g.DrawString("判定：n≥30 且 Cpk≥1.33 合格  ·  σ(组内)=MR̄/1.128（AIAG 个体值口径）  ·  合格率/PPM 为主要判据",
+                tf, HintBrush, new RectangleF(left, sBottom + 3, width, 16), TickLeft);
+            g.DrawString("距离为单边规格（USL=等效规格半径）；X/Y 为双边规格（判定范围上下限）  ·  红=该样本超出规格",
+                tf, HintBrush, new RectangleF(left, sBottom + 19, width, 16), TickLeft);
         }
 
         /// <summary>小预览图：迷你表，只留 项目 / Cpk / 判定 三列</summary>
@@ -876,26 +952,31 @@ namespace VisionClosed
             CpkRowStat st;
             st.Name = isX ? "X 分量" : "Y 分量";
             st.Valid = false; st.N = 0;
-            st.Mean = st.Sw = st.Cpk = st.YieldPct = st.Ppm = 0;
+            st.Lsl = st.Usl = st.Max = st.Min = 0;
+            st.TwoSided = true;
+            st.Mean = st.Sw = st.S = st.Ca = st.Cp = st.Cpk = st.Ppk = st.YieldPct = st.Ppm = 0;
             st.Enough = false;
 
             int n = Count;
             if (n < 2) return st;
 
-            double lsl = isX ? (double.IsNaN(_xmin) ? -_tol : _xmin) : (double.IsNaN(_ymin) ? -_tol : _ymin);
-            double usl = isX ? (double.IsNaN(_xmax) ? _tol : _xmax) : (double.IsNaN(_ymax) ? _tol : _ymax);
+            st.Lsl = isX ? (double.IsNaN(_xmin) ? -_tol : _xmin) : (double.IsNaN(_ymin) ? -_tol : _ymin);
+            st.Usl = isX ? (double.IsNaN(_xmax) ? _tol : _xmax) : (double.IsNaN(_ymax) ? _tol : _ymax);
 
-            double sum = 0, sumSq = 0, sumMr = 0, outCnt = 0, vPrev = 0;
+            double sum = 0, sumSq = 0, sumMr = 0, outCnt = 0, vPrev = 0, vMax = double.MinValue, vMin = double.MaxValue;
             for (int i = 0; i < n; i++)
             {
                 int k = _data.RingOf(i);
                 double v = isX ? _data.Xs[k] : _data.Ys[k];
                 sum += v; sumSq += v * v;
-                if (v < lsl || v > usl) outCnt++;
+                if (v > vMax) vMax = v;
+                if (v < vMin) vMin = v;
+                if (v < st.Lsl || v > st.Usl) outCnt++;
                 if (i > 0) sumMr += Math.Abs(v - vPrev);
                 vPrev = v;
             }
-            return FinishCpkRow(ref st, n, sum, sumSq, sumMr, outCnt, usl, lsl, true);
+            st.Max = vMax; st.Min = vMin;
+            return FinishCpkRow(ref st, n, sum, sumSq, sumMr, outCnt);
         }
 
         /// <summary>偏移距离一行：单边规格 USL=等效规格半径（与 CPK 直方图同一口径）</summary>
@@ -904,29 +985,40 @@ namespace VisionClosed
             CpkRowStat st;
             st.Name = "偏移距离";
             st.Valid = false; st.N = 0;
-            st.Mean = st.Sw = st.Cpk = st.YieldPct = st.Ppm = 0;
+            st.Lsl = st.Usl = st.Max = st.Min = 0;
+            st.TwoSided = false;
+            st.Mean = st.Sw = st.S = st.Ca = st.Cp = st.Cpk = st.Ppk = st.YieldPct = st.Ppm = 0;
             st.Enough = false;
 
             int n = Count;
             if (n < 2) return st;
 
-            double sum = 0, sumSq = 0, sumMr = 0, outCnt = 0, vPrev = 0;
+            st.Lsl = 0;
+            st.Usl = _tol;
+
+            double sum = 0, sumSq = 0, sumMr = 0, outCnt = 0, vPrev = 0, vMax = double.MinValue, vMin = double.MaxValue;
             for (int i = 0; i < n; i++)
             {
                 int k = _data.RingOf(i);
                 double dx = _data.Xs[k], dy = _data.Ys[k];
                 double v = Math.Sqrt(dx * dx + dy * dy);
                 sum += v; sumSq += v * v;
+                if (v > vMax) vMax = v;
+                if (v < vMin) vMin = v;
                 if (v > _tol) outCnt++;
                 if (i > 0) sumMr += Math.Abs(v - vPrev);
                 vPrev = v;
             }
-            return FinishCpkRow(ref st, n, sum, sumSq, sumMr, outCnt, _tol, 0, false);
+            st.Max = vMax; st.Min = vMin;
+            return FinishCpkRow(ref st, n, sum, sumSq, sumMr, outCnt);
         }
 
-        /// <summary>由和/平方和/移动极差和收尾：μ、σ组内、Cpk、合格率、PPM（与 CPK 直方图同一算法）</summary>
-        private CpkRowStat FinishCpkRow(ref CpkRowStat st, int n, double sum, double sumSq, double sumMr,
-                                        double outCnt, double usl, double lsl, bool twoSided)
+        /// <summary>
+        /// 由和/平方和/移动极差和收尾（雨进模板口径）：
+        /// μ、σ组内=MR̄/1.128、整体 σ=÷n、Ca/Cp（仅双边）、Cpk、Ppk、合格率、PPM。
+        /// 与 CPK 直方图同一算法。
+        /// </summary>
+        private CpkRowStat FinishCpkRow(ref CpkRowStat st, int n, double sum, double sumSq, double sumMr, double outCnt)
         {
             st.N = n;
             st.Valid = true;
@@ -938,9 +1030,23 @@ namespace VisionClosed
             if (!(sw > 1e-9)) sw = sd;                     //数据几乎不变时退回整体 σ
             st.Mean = mean;
             st.Sw = sw;
+            st.S = sd;
 
-            double cpu = (usl - mean) / (3 * sw);
-            st.Cpk = twoSided ? Math.Min(cpu, (mean - lsl) / (3 * sw)) : cpu;
+            double cpu = (st.Usl - mean) / (3 * sw);
+            double cpl = (mean - st.Lsl) / (3 * sw);
+            st.Cpk = st.TwoSided ? Math.Min(cpu, cpl) : cpu;
+
+            //Ca 偏心度 / Cp 潜在能力：只对双边规格有意义
+            double halfT = (st.Usl - st.Lsl) / 2;
+            if (st.TwoSided && halfT > 1e-9)
+            {
+                st.Ca = (mean - (st.Usl + st.Lsl) / 2) / halfT;
+                st.Cp = (st.Usl - st.Lsl) / (6 * sw);
+            }
+
+            //Ppk：用整体 σ（÷n，含组间漂移，长期）
+            double ppu = (st.Usl - mean) / (3 * sd);
+            st.Ppk = st.TwoSided ? Math.Min(ppu, (mean - st.Lsl) / (3 * sd)) : ppu;
 
             st.YieldPct = (n - outCnt) * 100.0 / n;
             st.Ppm = outCnt * 1e6 / n;
