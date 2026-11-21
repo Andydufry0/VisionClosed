@@ -18,12 +18,12 @@ namespace VisionClosed
 
         private static readonly string[] SmallCaptions =
         {
-            "散点图", "CPK", "距离趋势", "分量柱状", "I-MR 控制图", "分布热力"
+            "散点图", "CPK", "距离趋势", "分量柱状", "I-MR 控制图", "CPK 表格"
         };
 
         private static readonly ChartMode[] SmallModes =
         {
-            ChartMode.Scatter, ChartMode.Cpk, ChartMode.TrendR, ChartMode.Bars, ChartMode.IMR, ChartMode.Heat
+            ChartMode.Scatter, ChartMode.Cpk, ChartMode.TrendR, ChartMode.Bars, ChartMode.IMR, ChartMode.CpkTable
         };
 
         private static readonly string[] ModeBrief =
@@ -33,7 +33,7 @@ namespace VisionClosed
             "距离趋势  |  X:帧号  Y:偏移距离，看漂移、突变与超差",
             "分量柱状  |  X:帧号  Y:分量偏移，左 X 右 Y 两根柱看正负 bias",
             "I-MR 控制图  |  X:帧号  Y:上=分量值(I图) 下=移动极差(MR图)，X蓝Y橙，出界即不稳",
-            "分布热力  |  X/Y:分量偏移网格，颜色越深落点越密"
+            "CPK 表格  |  产品统计：X/Y/偏移距离逐项 n μ σ Cpk 合格率 PPM，n≥30 且 Cpk≥1.33 判合格"
         };
 
         /// <summary>本点位的落点历史，六张图共用一份</summary>

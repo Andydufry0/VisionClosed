@@ -8,7 +8,7 @@ namespace VisionClosed
     /// </summary>
     public class OffsetData
     {
-        public const int Capacity = 240;        //历史长度，趋势和热力都从这里取
+        public const int Capacity = 240;        //历史长度，趋势和 CPK 表格都从这里取
         private const int AvgCapacity = 10;     //均值标记上限
 
         private readonly double[] _xs = new double[Capacity];

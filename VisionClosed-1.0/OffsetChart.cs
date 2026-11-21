@@ -14,7 +14,7 @@ namespace VisionClosed
         TrendR = 2,     //偏移距离随时间 + 容差线
         Bars = 3,       //最近若干帧分量柱
         IMR = 4,        //I-MR 控制图（单值 - 移动极差，SPC 标准）
-        Heat = 5        //落点密度热力
+        CpkTable = 5    //产品 CPK 统计表（X/Y/偏移距离逐项 n μ σ Cpk 合格率 PPM 判定）
     }
 
     /// <summary>
@@ -34,7 +34,6 @@ namespace VisionClosed
         private const int TrendShown = 60;      //趋势画最近 60 帧
         private const int BarShown = 12;        //柱状画最近 12 帧
         private const int CpkBins = 30;         //CPK 直方图最大格数（实际按样本量取 5..30）
-        private const int HeatCells = 50;       //热力网格边长（格数），固定 50×50 细粒度
         private const double GridStep = 10.0;   //散点图每 10 一格
 
         private static readonly Color OkColor = Color.FromArgb(99, 153, 34);
@@ -96,9 +95,6 @@ namespace VisionClosed
         private static readonly double[] TickSteps = { 0.1, 0.2, 0.25, 0.5, 1, 2, 5, 10, 20, 25, 50, 100 };
 
         private OffsetData _data;
-        private readonly int[] _heat = new int[HeatCells * HeatCells];
-        private readonly int[] _heatNg = new int[HeatCells * HeatCells];   //每格里的 NG 数，用来按占比着色
-        private readonly SolidBrush _heatBrush = new SolidBrush(Color.White);
         private readonly int[] _cpkHist = new int[CpkBins];   //CPK 直方图计数，复用避免每帧分配
 
         private Bitmap _gridBmp;
@@ -167,13 +163,13 @@ namespace VisionClosed
 
         /// <summary>
         /// 判定公差框（偏移域）：X ∈ [xmin, xmax]、Y ∈ [ymin, ymax]，减基准后的真实偏移坐标。
-        /// 散点图按它画公差框并给点着色；CPK / 距离趋势 / 热力用最远角等效半径 _tol 画规格线。
+        /// 散点图按它画公差框并给点着色；CPK / 距离趋势用最远角等效半径 _tol 画规格线。
         /// </summary>
         public void SetRangeBox(double xmin, double xmax, double ymin, double ymax)
         {
             if (xmin == _xmin && xmax == _xmax && ymin == _ymin && ymax == _ymax) return;
             _xmin = xmin; _xmax = xmax; _ymin = ymin; _ymax = ymax;
-            // 等效规格半径 = 公差框最远角的模长：CPK / 距离趋势 / 分量柱状 / 热力的规格线跟随判定范围，
+            // 等效规格半径 = 公差框最远角的模长：CPK / 距离趋势 / 分量柱状的规格线跟随判定范围，
             // 不再有独立的「判定半径」参数（2026-11-18 判定改用基准值 + X/Y 范围后删）
             double xf = Math.Max(Math.Abs(xmin), Math.Abs(xmax));
             double yf = Math.Max(Math.Abs(ymin), Math.Abs(ymax));
@@ -281,7 +277,7 @@ namespace VisionClosed
                 case ChartMode.TrendR: DrawTrendRMode(g); break;
                 case ChartMode.Bars: DrawBarsMode(g); break;
                 case ChartMode.IMR: DrawIMRMode(g); break;
-                case ChartMode.Heat: DrawHeatMode(g); break;
+                case ChartMode.CpkTable: DrawCpkTableMode(g); break;
                 default: DrawScatterMode(g); break;
             }
 
@@ -387,7 +383,7 @@ namespace VisionClosed
 
         /// <summary>
         /// 正方形绘图区的 X / Y 刻度：底边一行 X 值、左边一列 Y 值。
-        /// 散点图、极坐标、热力图共用这一套，三个模式的坐标读数才对得上。
+        /// 散点图共用这一套，坐标读数各模式一致。
         /// </summary>
         private void DrawSquareTicks(Graphics g, int left, int top, int side)
         {
@@ -671,7 +667,6 @@ namespace VisionClosed
                     _gridBmp.Dispose();
                     _gridBmp = null;
                 }
-                _heatBrush.Dispose();
             }
             base.Dispose(disposing);
         }
