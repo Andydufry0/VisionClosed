@@ -846,64 +846,85 @@ namespace VisionClosed
                     TickCenter);
             }
 
-            // ───────── 下块：样本数据表（能铺多少列铺多少） ─────────
+            // ───────── 下块：样本数据表（宽度定每块列数、高度定块数，数据循环铺满整页；不按采样数量截） ─────────
             int gap = 14;
             int sy = statBottom + gap;
 
             float sNameW = nameW;
             float sCellW = Math.Max(26f, width * 0.03f);
-            int k = (int)((width - sNameW - 2) / sCellW);       //样本列数
+            int k = (int)((width - sNameW - 2) / sCellW);       //每块列数，只随页面宽度变
             int total = Count;
-            if (k > total) k = total;
             if (k > OffsetData.Capacity) k = OffsetData.Capacity;
+            if (total > 0 && k > total) k = total;
 
-            int sRowH = 22;
-            int sBottom = sy + sRowH * 4;
+            int sRowH = 20;
+            int blockH = sRowH * 4;                             //列头 + X/Y/距离 3 行
+
+            //高度能塞几块（至少 1 块；底部说明两行留 38px）
+            int avail = bottom - sy - 16 - 38;
+            int blocks = total == 0 ? 1 : Math.Max(1, avail / (blockH + 8));
+            int need = (total + k - 1) / k;
+            if (need > 0 && blocks > need) blocks = need;
+            int shown = Math.Min(total, blocks * k);            //实际显示的样本数
 
             _sb.Length = 0;
-            _sb.Append("样本数据（左旧右新，红=超出规格）· 共 ").Append(total).Append(" 帧，显示最近 ").Append(k).Append(" 帧");
+            _sb.Append("样本数据（左旧右新，红=超出规格）· 共 ").Append(total)
+               .Append(" 帧，显示最近 ").Append(shown).Append(" 帧");
             g.DrawString(_sb.ToString(), tf, HintBrush, left, sy - 2);
             sy += 16;
-            sBottom = sy + sRowH * 4;
 
-            using (SolidBrush hb2 = new SolidBrush(Color.FromArgb(238, 238, 238)))
-                g.FillRectangle(hb2, left, sy, width, sRowH);
-
-            for (int i = 0; i <= 4; i++)
-                g.DrawLine(GridPen, left, sy + i * sRowH, right, sy + i * sRowH);
-
-            g.DrawString("样本", tf, TickBrush,
-                new RectangleF(left + 4, sy + (sRowH - tf.Height) / 2f, sNameW - 8, sRowH), TickLeft);
-            for (int j = 0; j < k; j++)
+            int sBottom = sy;
+            for (int b = 0; b < blocks; b++)
             {
-                float x0 = left + sNameW + j * sCellW;
-                g.DrawLine(GridPen, x0, sy, x0, sBottom);
-                g.DrawString((j + 1).ToString(), tf, TickBrush,
-                    new RectangleF(x0, sy + (sRowH - tf.Height) / 2f, sCellW, sRowH), TickCenter);
-            }
-            g.DrawRectangle(BorderPen, left, sy, width, sRowH * 4);
+                //块 0 在最上面放最新一段，往下依次铺更旧的数据
+                int used = Math.Min(k, shown - b * k);
+                if (used <= 0) break;
+                int topY = sy + b * (blockH + 8);
+                int botY = topY + blockH;
+                sBottom = botY;
+                int tblW = (int)(sNameW + used * sCellW);
 
-            for (int r = 0; r < 3; r++)
-            {
-                int y = sy + (r + 1) * sRowH;
-                CpkRowStat st = rows[r];
+                using (SolidBrush hb2 = new SolidBrush(Color.FromArgb(238, 238, 238)))
+                    g.FillRectangle(hb2, left, topY, tblW, sRowH);
 
-                g.DrawString(st.Name, tf, TickBrush,
-                    new RectangleF(left + 4, y + (sRowH - tf.Height) / 2f, sNameW - 8, sRowH), TickLeft);
+                for (int i = 0; i <= 4; i++)
+                    g.DrawLine(GridPen, left, topY + i * sRowH, left + tblW, topY + i * sRowH);
 
-                for (int j = 0; j < k; j++)
+                g.DrawString("样本", tf, TickBrush,
+                    new RectangleF(left + 4, topY + (sRowH - tf.Height) / 2f, sNameW - 8, sRowH), TickLeft);
+                for (int j = 0; j < used; j++)
                 {
                     float x0 = left + sNameW + j * sCellW;
-                    int idx = total - k + j;
-                    int p = _data.RingOf(idx);
-                    double v;
-                    bool ng;
-                    if (r == 0) { v = _data.Xs[p]; ng = v < st.Lsl || v > st.Usl; }
-                    else if (r == 1) { v = _data.Ys[p]; ng = v < st.Lsl || v > st.Usl; }
-                    else { v = Math.Sqrt(_data.Xs[p] * _data.Xs[p] + _data.Ys[p] * _data.Ys[p]); ng = v > st.Usl; }
+                    g.DrawLine(GridPen, x0, topY, x0, botY);
+                    //列号整表连续编 1..shown；块 0 是最新一段
+                    int ordinal = shown - b * k - used + j + 1;
+                    g.DrawString(ordinal.ToString(), tf, TickBrush,
+                        new RectangleF(x0, topY + (sRowH - tf.Height) / 2f, sCellW, sRowH), TickCenter);
+                }
+                g.DrawRectangle(BorderPen, left, topY, tblW, blockH);
 
-                    g.DrawString(v.ToString("0.###"), tf, ng ? NgBrush[0] : TickBrush,
-                        new RectangleF(x0, y + (sRowH - tf.Height) / 2f, sCellW, sRowH), TickCenter);
+                for (int r = 0; r < 3; r++)
+                {
+                    int y = topY + (r + 1) * sRowH;
+                    CpkRowStat st = rows[r];
+
+                    g.DrawString(st.Name, tf, TickBrush,
+                        new RectangleF(left + 4, y + (sRowH - tf.Height) / 2f, sNameW - 8, sRowH), TickLeft);
+
+                    for (int j = 0; j < used; j++)
+                    {
+                        float x0 = left + sNameW + j * sCellW;
+                        int idx = total - b * k - used + j;     //块内从旧到新
+                        int p = _data.RingOf(idx);
+                        double v;
+                        bool ng;
+                        if (r == 0) { v = _data.Xs[p]; ng = v < st.Lsl || v > st.Usl; }
+                        else if (r == 1) { v = _data.Ys[p]; ng = v < st.Lsl || v > st.Usl; }
+                        else { v = Math.Sqrt(_data.Xs[p] * _data.Xs[p] + _data.Ys[p] * _data.Ys[p]); ng = v > st.Usl; }
+
+                        g.DrawString(v.ToString("0.###"), tf, ng ? NgBrush[0] : TickBrush,
+                            new RectangleF(x0, y + (sRowH - tf.Height) / 2f, sCellW, sRowH), TickCenter);
+                    }
                 }
             }
 
