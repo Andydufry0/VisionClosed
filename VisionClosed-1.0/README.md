@@ -9,7 +9,7 @@
 | 主题 | 当前实际 |
 |---|---|
 | CommTool 引用 | 删除 `ProjectReference`，改用 `libs/` 下 8 个 DLL 的 `HintPath` 引用，Debug/Release 同一份 |
-| 解析格式 UI | 三个框：X前缀 / 分隔符 / 后缀；`YPrefix` 恒空 |
+| 解析格式 UI | 三个框：X前缀 / 分隔符 / 后缀（不再有 Y 前缀） |
 | 数据解析 | 三层兜底：`Tokens` → `AutoTokens` → 正则提取数字；后缀只从尾部剥离 |
 | 补偿方法 | 4 种：一阶滞后 / 限幅平均 / 中位值平均 / 递推平均 |
 | 限幅半径 | 仅限幅平均使用 |
@@ -18,7 +18,7 @@
 ## 功能
 
 - TCP / Modbus / 串口 / UDP 收数，解析为 X/Y 偏移坐标
-- 6 种图表：散点图、CPK、距离趋势、分量柱状、I-MR 控制图、分布热力
+- 6 种图表：散点图、CPK 直方图、距离趋势、分量柱状、I-MR 控制图、产品 CPK 统计表
 - 4 种补偿滤波，OK/NG 判定与统计持久化
 - CSV 日志 `Data\log\`，参数 `Data\config.ini`，通讯状态灯同步
 
@@ -60,5 +60,12 @@ dotnet build VisionClosed-1.0.csproj -c Release -p:Platform=x64 --nologo
 
 ## 约束
 
+- **通讯链路冻结（用户明确要求）**：接收数据的解析方式、发送数据的报文方式一律不改，只允许在其外围做清理。具体包括：
+  - 收包/切帧：`MainForm` 的接收回调、`Normalize` / `ParseFormat.SplitFrames`（帧尾只从尾部剥离）
+  - 数字提取：`ParseFormat.Tokens` / `AutoTokens` 与 `MainForm.Numbers` 正则兜底，三层顺序不变
+  - 段数降级：7 段（X1,Y1,A1,X2,Y2,A2,标志）→ 6 → 5 → 4 → 2~3，优先级与判据不变
+  - 发送：报文 `X1,Y1,0,X2,Y2,0;`、`_sendDecimals` 小数位、`_sendEnderText` 结束符、发送限速与失败日志口径
+  - 数值解析统一入口 `NumParse.Try`（`InvariantCulture`，拒 NaN/Infinity），不得改成其它 culture 或改成 `TryParse` 另一种重载
+  - 通讯状态灯聚合 `MergeStatus` 的判定来源
 - 不改用户手拖的 VS Designer 布局；改 `MainForm.Designer.cs` 前先重读最新内容
 - 代码简洁高效，及时释放 GDI+ 资源，跨线程用 `BeginInvoke` + 缓存委托，事件具名订阅
