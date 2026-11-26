@@ -50,6 +50,53 @@ namespace VisionClosed
         /// <summary>是否正在记录</summary>
         public bool IsLogging { get; private set; }
 
+        /// <summary>写入失败的原因；非 null 表示记录已被自动停止，需人工处理（盘满/文件被独占等）</summary>
+        public string LastError { get; private set; }
+
+        /// <summary>日志目录剩余空间（MB）；取不到返回 -1</summary>
+        public static long FreeSpaceMB(string dir)
+        {
+            try
+            {
+                string root = Path.GetPathRoot(Path.GetFullPath(dir));
+                if (string.IsNullOrEmpty(root)) return -1;
+                var d = new DriveInfo(root);
+                return d.AvailableFreeSpace / (1024 * 1024);
+            }
+            catch { return -1; }
+        }
+
+        /// <summary>
+        /// 清理超过保留天数的日志（只动本程序生成的两类文件名，别的一概不碰）。
+        /// 返回删除的文件数。
+        /// </summary>
+        public static int PurgeOldLogs(string dir, int keepDays)
+        {
+            if (keepDays <= 0) return 0;
+            int n = 0;
+            try
+            {
+                if (!Directory.Exists(dir)) return 0;
+                DateTime cutoff = DateTime.Now.AddDays(-keepDays);
+                foreach (string f in Directory.GetFiles(dir, "*.csv"))
+                {
+                    string name = Path.GetFileName(f);
+                    bool ours = name.StartsWith("offset_log_", StringComparison.OrdinalIgnoreCase)
+                                || name.IndexOf("_旧格式", StringComparison.Ordinal) >= 0;
+                    if (!ours) continue;
+                    try
+                    {
+                        if (File.GetLastWriteTime(f) >= cutoff) continue;
+                        File.Delete(f);
+                        n++;
+                    }
+                    catch { }   //被 Excel 占着就跳过，下次再说
+                }
+            }
+            catch { }
+            return n;
+        }
+
         /// <summary>开始记录到指定文件。文件已存在则追加，否则新建并写表头。</summary>
         public void Start(string filePath)
         {
@@ -57,6 +104,7 @@ namespace VisionClosed
             {
                 if (_disposed) throw new ObjectDisposedException(nameof(CsvLogger));
                 Stop();
+                LastError = null;
 
                 if (string.IsNullOrEmpty(filePath))
                     throw new ArgumentException("文件路径不能为空", nameof(filePath));
@@ -96,36 +144,56 @@ namespace VisionClosed
             {
                 if (!IsLogging || _writer == null) return;
 
-                DateTime now = DateTime.Now;
-                var inv = System.Globalization.CultureInfo.InvariantCulture;
-                string x2 = row.HasPoint2 ? row.X2.ToString("F3", inv) : "";
-                string y2 = row.HasPoint2 ? row.Y2.ToString("F3", inv) : "";
-                string a2 = row.HasPoint2 ? row.A2.ToString("F3", inv) : "";
-                string cx1 = row.HasComp1 ? row.CompX1.ToString("F3", inv) : "";
-                string cy1 = row.HasComp1 ? row.CompY1.ToString("F3", inv) : "";
-                string cx2 = row.HasComp2 ? row.CompX2.ToString("F3", inv) : "";
-                string cy2 = row.HasComp2 ? row.CompY2.ToString("F3", inv) : "";
-                string m1 = (row.Method1 ?? "").Replace(',', ' ');
-                string m2 = (row.Method2 ?? "").Replace(',', ' ');
-
-                _writer.WriteLine(string.Join(",",
-                    now.ToString("yyyy-MM-dd HH:mm:ss.fff"),
-                    row.X1.ToString("F3", inv),
-                    row.Y1.ToString("F3", inv),
-                    row.A1.ToString("F3", inv),
-                    x2, y2, a2,
-                    row.Ok ? "OK" : "NG",
-                    cx1, cy1, cx2, cy2,
-                    m1, m2));
-
-                // 高帧率按行数攒批、低帧率按时间兜底，两头都不卡 UI 线程也不长时间看不到数据
-                if (++_pending >= FlushEvery || (now - _lastFlush).TotalSeconds >= 1)
+                //写盘失败（盘满、文件被 Excel 独占、U 盘掉了）绝不能把异常抛回通讯线程，
+                //否则每来一帧炸一次，接收会直接停摆。这里就地停记录并留下原因。
+                try
                 {
-                    _writer.Flush();
-                    _pending = 0;
-                    _lastFlush = now;
+                    DateTime now = DateTime.Now;
+                    var inv = System.Globalization.CultureInfo.InvariantCulture;
+                    string x2 = row.HasPoint2 ? row.X2.ToString("F3", inv) : "";
+                    string y2 = row.HasPoint2 ? row.Y2.ToString("F3", inv) : "";
+                    string a2 = row.HasPoint2 ? row.A2.ToString("F3", inv) : "";
+                    string cx1 = row.HasComp1 ? row.CompX1.ToString("F3", inv) : "";
+                    string cy1 = row.HasComp1 ? row.CompY1.ToString("F3", inv) : "";
+                    string cx2 = row.HasComp2 ? row.CompX2.ToString("F3", inv) : "";
+                    string cy2 = row.HasComp2 ? row.CompY2.ToString("F3", inv) : "";
+                    string m1 = (row.Method1 ?? "").Replace(',', ' ');
+                    string m2 = (row.Method2 ?? "").Replace(',', ' ');
+
+                    _writer.WriteLine(string.Join(",",
+                        now.ToString("yyyy-MM-dd HH:mm:ss.fff"),
+                        row.X1.ToString("F3", inv),
+                        row.Y1.ToString("F3", inv),
+                        row.A1.ToString("F3", inv),
+                        x2, y2, a2,
+                        row.Ok ? "OK" : "NG",
+                        cx1, cy1, cx2, cy2,
+                        m1, m2));
+
+                    // 高帧率按行数攒批、低帧率按时间兜底，两头都不卡 UI 线程也不长时间看不到数据
+                    if (++_pending >= FlushEvery || (now - _lastFlush).TotalSeconds >= 1)
+                    {
+                        _writer.Flush();
+                        _pending = 0;
+                        _lastFlush = now;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    LastError = ex.Message;
+                    SafeClose();
                 }
             }
+        }
+
+        /// <summary>出错时关掉写入器，自身绝不再抛（Stop 也会走这里）</summary>
+        private void SafeClose()
+        {
+            try { if (_writer != null) _writer.Flush(); } catch { }
+            try { if (_writer != null) _writer.Dispose(); } catch { }
+            _writer = null;
+            _pending = 0;
+            IsLogging = false;
         }
 
         /// <summary>停止记录</summary>
@@ -133,14 +201,7 @@ namespace VisionClosed
         {
             lock (_lock)
             {
-                if (_writer != null)
-                {
-                    _writer.Flush();
-                    _writer.Dispose();
-                    _writer = null;
-                }
-                _pending = 0;
-                IsLogging = false;
+                SafeClose();
             }
         }
 

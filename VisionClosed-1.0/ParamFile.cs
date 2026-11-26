@@ -20,13 +20,25 @@ namespace VisionClosed
         /// <summary>读本程序的参数段，返回空字典表示没配过</summary>
         public static Dictionary<string, string> Load()
         {
+            //主文件缺失/读不动/读出来是空的（断电截断成半截或乱码）都退回上次成功保存的 .bak，
+            //避免现场参数静默变回默认值而没人发现
+            Dictionary<string, string> kv = ReadSection(Path);
+            if (kv.Count == 0) kv = ReadSection(Path + ".bak");
+            return kv;
+        }
+
+        /// <summary>解析一个 ini 文件里 [VisionClosed] 段的键值；读不到或没这一段就返回空字典</summary>
+        private static Dictionary<string, string> ReadSection(string path)
+        {
             var kv = new Dictionary<string, string>();
-            if (!File.Exists(Path)) return kv;
+            if (!File.Exists(path)) return kv;
+
+            string[] lines;
+            try { lines = File.ReadAllLines(path); }   //默认会识别并吃掉 BOM
+            catch { return kv; }
+            if (lines == null || lines.Length == 0) return kv;
 
             bool inSection = false;
-            string[] lines;
-            try { lines = File.ReadAllLines(Path); }   //默认会识别并吃掉 BOM
-            catch { return kv; }
 
             for (int i = 0; i < lines.Length; i++)
             {
@@ -92,11 +104,39 @@ namespace VisionClosed
 
                 for (int i = 0; i < tail.Count; i++) sb.AppendLine(tail[i]);
 
-                File.WriteAllText(Path, sb.ToString(), new UTF8Encoding(false));   //不带 BOM，免得下次读不到 section
+                //先写临时文件并刷到盘，再原子替换：断电最多丢本次修改，不会留下半个 config.ini
+                string tmp = Path + ".tmp";
+                using (var fs = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None))
+                using (var sw = new StreamWriter(fs, new UTF8Encoding(false)))
+                {
+                    sw.Write(sb.ToString());   //不带 BOM，免得下次读不到 section
+                    sw.Flush();
+                    fs.Flush(true);            //把数据真正推到磁盘，才谈得上原子
+                }
+
+                if (File.Exists(Path))
+                {
+                    try
+                    {
+                        //旧文件留成 config.ini.bak，读坏了还能回退
+                        File.Replace(tmp, Path, Path + ".bak", true);
+                    }
+                    catch (IOException)
+                    {
+                        //Replace 在个别文件系统/被杀毒占用时会失败，退化成覆盖（仍比直接写安全：tmp 已落盘）
+                        File.Copy(tmp, Path, true);
+                        try { File.Delete(tmp); } catch { }
+                    }
+                }
+                else
+                {
+                    File.Move(tmp, Path);
+                }
                 return true;
             }
             catch
             {
+                try { if (File.Exists(Path + ".tmp")) File.Delete(Path + ".tmp"); } catch { }
                 return false;
             }
         }

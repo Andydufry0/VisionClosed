@@ -47,6 +47,13 @@ namespace VisionClosed
 
         private readonly CsvLogger _csvLogger = new CsvLogger();
 
+        // 日志保留天数与磁盘告警线：工业现场长期跑，不清会撑爆系统盘
+        private const int LogKeepDays = 30;
+        private const long LogFreeWarnMB = 512;
+        private bool _csvFaultLogged;       //CSV 写入失败只提示一次，别每帧刷屏
+        private string _startupNotice;      //启动阶段（窗体还没显示）攒下的提示，OnShown 补显
+        private Color _startupColor = Color.Red;
+
         // ── 接收格式：菜单「接收设置」里改，这里只存当前生效的值 ──
         private string _recvPrefix = "";
         private string _recvSepText = ",";
@@ -509,6 +516,14 @@ namespace VisionClosed
                 CompY2 = comp[1].y,
                 Method2 = has2 ? CompMethodText.Of(_pts[1].Filter.Method) : ""
             });
+
+            //写盘失败已在 CsvLogger 内部拦下并停记录，这里只提示一次，避免每帧刷屏
+            if (_csvLogger.LastError != null && !_csvFaultLogged)
+            {
+                _csvFaultLogged = true;
+                LogUi("CSV 记录已停止：" + _csvLogger.LastError
+                      + "（界面照常显示，清理磁盘空间后重启即可恢复记录）", Color.Red);
+            }
         }
 
         private void UpdateLabels(VisionFrame f, Point2Df[] pt, Point2Df[] comp, bool[] ready)
@@ -707,13 +722,33 @@ namespace VisionClosed
                 string logDir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Data", "log");
                 if (!Directory.Exists(logDir)) Directory.CreateDirectory(logDir);
 
+                CsvLogger.PurgeOldLogs(logDir, LogKeepDays);   //只删本程序生成的过期 csv
+
+                long free = CsvLogger.FreeSpaceMB(logDir);
+                if (free >= 0 && free < LogFreeWarnMB)
+                    LogUi("日志磁盘剩余 " + free + " MB（低于 " + LogFreeWarnMB + " MB），请清理 " + logDir, Color.Red);
+
                 string fileName = string.Format("offset_log_{0:yyyyMMdd}.csv", DateTime.Now);
                 _csvLogger.Start(Path.Combine(logDir, fileName));
             }
             catch (Exception ex)
             {
                 System.Diagnostics.Debug.WriteLine("CSV日志初始化失败: " + ex.Message);
+                LogUi("CSV 日志无法写入（" + ex.Message + "），程序照常运行但本次不记录数据", Color.Red);
             }
+        }
+
+        /// <summary>启动阶段往界面日志写一行；句柄还没建好就先攒着，等窗体显示出来再补上</summary>
+        private void LogUi(string msg, Color color)
+        {
+            System.Diagnostics.Debug.WriteLine(msg);
+            if (!IsHandleCreated || txtLog == null)
+            {
+                _startupNotice = _startupNotice == null ? msg : _startupNotice + " ｜ " + msg;
+                _startupColor = color;
+                return;
+            }
+            txtLog.LogMsg(msg, color, false);
         }
 
         // ─────────────────────────── 配置 ───────────────────────────
@@ -947,6 +982,13 @@ namespace VisionClosed
             base.OnShown(e);
             ActiveControl = null;
             CommTool.MainForm.EnsureAutoStarted();
+
+            //启动阶段（日志/磁盘）的告警现在才补显出来
+            if (_startupNotice != null)
+            {
+                if (txtLog != null) txtLog.LogMsg(_startupNotice, _startupColor, false);
+                _startupNotice = null;
+            }
 
             string shot = Environment.GetEnvironmentVariable("VC_SHOT");
             if (!string.IsNullOrEmpty(shot))
