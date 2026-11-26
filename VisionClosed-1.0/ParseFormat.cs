@@ -16,11 +16,10 @@ namespace VisionClosed
 
         public string XPrefix = "";
         public string Sep = "";
-        public string YPrefix = "";
         public string Suffix = "";
 
-        /// <summary>四项都空 = 完全自动识别</summary>
-        public bool IsAuto => XPrefix.Length == 0 && Sep.Length == 0 && YPrefix.Length == 0 && Suffix.Length == 0;
+        /// <summary>三项都空 = 完全自动识别</summary>
+        public bool IsAuto => XPrefix.Length == 0 && Sep.Length == 0 && Suffix.Length == 0;
 
         /// <summary>后缀是纯换行符时，按行分帧已经处理过，不再二次拆帧</summary>
         public bool SuffixIsLineBreak =>
@@ -99,17 +98,6 @@ namespace VisionClosed
             else
                 parts = AutoTokens(s);
 
-            // Y 前缀（预留，目前界面没有对应控件）从每个 token 开头剥
-            if (YPrefix.Length > 0)
-            {
-                for (int i = 0; i < parts.Length; i++)
-                {
-                    string p = parts[i].Trim();
-                    if (p.StartsWith(YPrefix, StringComparison.OrdinalIgnoreCase))
-                        p = p.Substring(YPrefix.Length);
-                    parts[i] = p.Trim();
-                }
-            }
             return parts;
         }
 
@@ -151,13 +139,6 @@ namespace VisionClosed
                 default:
                     return text;
             }
-        }
-
-        /// <summary>界面示例，一眼看出这套格式长什么样</summary>
-        public string Sample()
-        {
-            if (IsAuto) return "自动：12.702,13.571 或 12.702 13.571";
-            return "示例：" + XPrefix + "12.702" + Sep + YPrefix + "13.571" + Suffix;
         }
     }
 }

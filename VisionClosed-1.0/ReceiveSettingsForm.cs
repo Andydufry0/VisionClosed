@@ -19,11 +19,11 @@ namespace VisionClosed
             InitializeComponent();
 
             // 事件绑定（设计器管不了的动态行为）
+            //cboSep/cboSuffix 是 DropDown（可编辑）样式：选下拉项也会改 Text，
+            //所以只挂 TextChanged 就够；再挂 SelectedIndexChanged 会让预览整段跑两遍
             txtPrefix.TextChanged += delegate { UpdatePreview(); };
             cboSep.TextChanged += delegate { UpdatePreview(); };
-            cboSep.SelectedIndexChanged += delegate { UpdatePreview(); };
             cboSuffix.TextChanged += delegate { UpdatePreview(); };
-            cboSuffix.SelectedIndexChanged += delegate { UpdatePreview(); };
             chkStrict.CheckedChanged += delegate { UpdatePreview(); };
             txtSample.TextChanged += delegate { UpdatePreview(); };
             btnDefault.Click += delegate { UseDefaults(); };
@@ -99,15 +99,14 @@ namespace VisionClosed
             }
 
             string[] toks = fmt.Tokens(frame, strict);
-            if (toks == null || toks.Length < 2) toks = fmt.AutoTokens(frame);
+            if (toks.Length < 2) toks = fmt.AutoTokens(frame);
 
             var vals = new List<double>(8);
             for (int i = 0; i < toks.Length; i++)
             {
                 string p = toks[i].Trim().TrimEnd('.', ',', ';');
                 double d;
-                if (double.TryParse(p, NumberStyles.Float, CultureInfo.InvariantCulture, out d)
-                    && !double.IsNaN(d) && !double.IsInfinity(d)) vals.Add(d);
+                if (NumParse.Try(p, out d)) vals.Add(d);
             }
             if (vals.Count < 2)
             {

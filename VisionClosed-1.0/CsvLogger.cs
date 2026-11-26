@@ -50,9 +50,6 @@ namespace VisionClosed
         /// <summary>是否正在记录</summary>
         public bool IsLogging { get; private set; }
 
-        /// <summary>表头版本不匹配时被改名的旧文件名，供 UI 提示用；无改名则为 null。</summary>
-        public string LegacyRenamed { get; private set; }
-
         /// <summary>开始记录到指定文件。文件已存在则追加，否则新建并写表头。</summary>
         public void Start(string filePath)
         {
@@ -64,7 +61,6 @@ namespace VisionClosed
                 if (string.IsNullOrEmpty(filePath))
                     throw new ArgumentException("文件路径不能为空", nameof(filePath));
 
-                LegacyRenamed = null;
                 bool needHeader = true;
 
                 if (File.Exists(filePath))
@@ -79,7 +75,8 @@ namespace VisionClosed
                     }
                     else
                     {
-                        LegacyRenamed = RotateLegacy(filePath);
+                        //表头不一致 = 旧版格式，改名留档，本次重新建干净文件
+                        RotateLegacy(filePath);
                     }
                 }
 

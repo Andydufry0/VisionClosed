@@ -720,17 +720,6 @@ namespace VisionClosed
             return (float)py;
         }
 
-        private double PickRingStep(double per)
-        {
-            double[] cand = { 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000 };
-            for (int i = 0; i < cand.Length; i++)
-            {
-                if (cand[i] > _range) break;
-                if (cand[i] * per >= 34) return cand[i];
-            }
-            return _range;
-        }
-
         // ───────────── 产品 CPK 统计表 ─────────────
 
         //CPK 表格专用字体：正文 10pt、列头 10pt 加粗，屏上清楚大方
@@ -749,14 +738,12 @@ namespace VisionClosed
         {
             public string Name;      //项目名
             public bool Valid;       //n≥2 才能估 σ，否则整行显示 —
-            public int N;
             public double Lsl, Usl;  //规格下限/上限
-            public bool TwoSided;    //双边规格才有 Ca/Cp
+            public bool TwoSided;    //双边规格才有 Cp
             public double Max, Min;  //样本最大/最小
-            public double Mean, Sw, S;   //均值、组内 σ（MR̄/1.128）、整体 σ（÷n）
-            public double Ca, Cp, Cpk, Ppk;
+            public double Mean, Sw;  //均值、组内 σ（MR̄/1.128）
+            public double Cp, Cpk;
             public double YieldPct;  //合格率 %
-            public double Ppm;       //百万分之不良（样本估算）
             public bool Enough;      //n≥30 才给判定
         }
 
@@ -1003,10 +990,10 @@ namespace VisionClosed
         {
             CpkRowStat st;
             st.Name = "偏移距离";
-            st.Valid = false; st.N = 0;
+            st.Valid = false;
             st.Lsl = st.Usl = st.Max = st.Min = 0;
             st.TwoSided = false;
-            st.Mean = st.Sw = st.S = st.Ca = st.Cp = st.Cpk = st.Ppk = st.YieldPct = st.Ppm = 0;
+            st.Mean = st.Sw = st.Cp = st.Cpk = st.YieldPct = 0;
             st.Enough = false;
 
             int n = Count;
@@ -1037,10 +1024,10 @@ namespace VisionClosed
         {
             CpkRowStat st;
             st.Name = isX ? "X 分量" : "Y 分量";
-            st.Valid = false; st.N = 0;
+            st.Valid = false;
             st.Lsl = st.Usl = st.Max = st.Min = 0;
             st.TwoSided = true;
-            st.Mean = st.Sw = st.S = st.Ca = st.Cp = st.Cpk = st.Ppk = st.YieldPct = st.Ppm = 0;
+            st.Mean = st.Sw = st.Cp = st.Cpk = st.YieldPct = 0;
             st.Enough = false;
 
             int n = Count;
@@ -1067,12 +1054,11 @@ namespace VisionClosed
 
         /// <summary>
         /// 由和/平方和/移动极差和收尾（雨进模板口径）：
-        /// μ、σ组内=MR̄/1.128、整体 σ=÷n、Ca/Cp（仅双边）、Cpk、Ppk、合格率、PPM。
+        /// μ、σ组内=MR̄/1.128、Cp（仅双边）、Cpk、合格率。
         /// 与 CPK 直方图同一算法。
         /// </summary>
         private CpkRowStat FinishCpkRow(ref CpkRowStat st, int n, double sum, double sumSq, double sumMr, double outCnt)
         {
-            st.N = n;
             st.Valid = true;
             st.Enough = n >= 30;
 
@@ -1082,26 +1068,17 @@ namespace VisionClosed
             if (!(sw > 1e-9)) sw = sd;                     //数据几乎不变时退回整体 σ
             st.Mean = mean;
             st.Sw = sw;
-            st.S = sd;
 
             double cpu = (st.Usl - mean) / (3 * sw);
             double cpl = (mean - st.Lsl) / (3 * sw);
             st.Cpk = st.TwoSided ? Math.Min(cpu, cpl) : cpu;
 
-            //Ca 偏心度 / Cp 潜在能力：只对双边规格有意义
+            //Cp 潜在能力：只对双边规格有意义
             double halfT = (st.Usl - st.Lsl) / 2;
             if (st.TwoSided && halfT > 1e-9)
-            {
-                st.Ca = (mean - (st.Usl + st.Lsl) / 2) / halfT;
                 st.Cp = (st.Usl - st.Lsl) / (6 * sw);
-            }
-
-            //Ppk：用整体 σ（÷n，含组间漂移，长期）
-            double ppu = (st.Usl - mean) / (3 * sd);
-            st.Ppk = st.TwoSided ? Math.Min(ppu, (mean - st.Lsl) / (3 * sd)) : ppu;
 
             st.YieldPct = (n - outCnt) * 100.0 / n;
-            st.Ppm = outCnt * 1e6 / n;
             return st;
         }
 
@@ -1269,23 +1246,6 @@ namespace VisionClosed
             g.FillRectangle(HintPlateBrush, x - 3, r.Bottom, w + 6, HintFont.Height + 6);
             g.DrawString(text, HintFont, HintBrush,
                          new RectangleF(r.Left, r.Bottom + 3, r.Width, 18), TickRight);
-        }
-
-        /// <summary>
-        /// 正方形图：说明文字压在白底片上。四个角里挑没被刻度占的那个——
-        /// 左侧一列是 Y 刻度、底边一行是 X 刻度，所以只能走右上 / 右下。
-        /// </summary>
-        private void DrawHintPlate(Graphics g, string text, bool bottomRight = false)
-        {
-            g.SmoothingMode = SmoothingMode.None;
-            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
-
-            float w = g.MeasureString(text, HintFont).Width;
-            float x = ClientSize.Width - w - 13;
-            //右下要往上让开底边那行 X 刻度（bottom-18），否则数字会被白底片盖住
-            float y = bottomRight ? ClientSize.Height - 46 : 5;
-            g.FillRectangle(HintPlateBrush, x, y, w + 10, 19);
-            g.DrawString(text, HintFont, HintBrush, x + 5, y + 2);
         }
 
         /// <summary>半高 ±range 映射到 r.Bottom..r.Top</summary>

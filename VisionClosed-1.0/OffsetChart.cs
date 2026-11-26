@@ -64,7 +64,6 @@ namespace VisionClosed
         private static readonly Brush CpkOkBrush = new SolidBrush(Color.FromArgb(140, OkColor));
         private static readonly Brush CpkNgBrush = new SolidBrush(Color.FromArgb(140, NgColor));
         private static readonly Pen AvgPen = new Pen(AvgColor, 1.6F);
-        private static readonly Brush AvgFill = new SolidBrush(Color.White);
 
         private static readonly Pen OkLinePen = new Pen(OkColor, 1.8F);
         private static readonly Pen NgLinePen = new Pen(NgColor, 1.8F);

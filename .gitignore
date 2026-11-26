@@ -1,8 +1,6 @@
 # 构建产物
 bin/
 obj/
-[Bb]in/
-[Oo]bj/
 
 # Visual Studio / Rider 本地状态
 .vs/
@@ -14,6 +12,7 @@ obj/
 
 # 编译中间文件
 *.dll
+!VisionClosed-1.0/libs/*.dll
 *.pdb
 *.exe
 *.cache

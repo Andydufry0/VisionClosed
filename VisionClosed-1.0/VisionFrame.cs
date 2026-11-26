@@ -1,5 +1,3 @@
-using System;
-
 namespace VisionClosed
 {
     /// <summary>
@@ -20,8 +18,5 @@ namespace VisionClosed
 
         /// <summary>无产品：整帧丢弃，两路都不进窗口、不计数</summary>
         public bool NoProduct { get { return Flag == 3; } }
-
-        /// <summary>报文带了有效判定</summary>
-        public bool HasFlag { get { return Flag == 1 || Flag == 2; } }
     }
 }

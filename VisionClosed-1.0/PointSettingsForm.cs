@@ -28,8 +28,6 @@ namespace VisionClosed
             cboDir.Items.AddRange(new object[] { "正向（发偏差）", "反向（发修正量）" });
             cboMethod.SelectedIndexChanged += delegate { UpdateMethodParamUi(); };
             btnOk.Click += delegate { ApplyToPanel(); };
-            AcceptButton = btnOk;
-            CancelButton = btnCancel;
 
             LoadValues();
         }
@@ -46,8 +44,7 @@ namespace VisionClosed
             txtYlo.Text = _panel.YLower.ToString("0.###");
             txtYhi.Text = _panel.YUpper.ToString("0.###");
 
-            cboMethod.SelectedIndex = (int)_panel.Filter.Method;
-            UpdateMethodParamUi();
+            cboMethod.SelectedIndex = (int)_panel.Filter.Method;   //选择变化会触发 UpdateMethodParamUi
 
             chkSend.Checked = _panel.SendEnabled;
             txtDeadX.Text = _panel.Filter.DeadbandX.ToString("0.###");

@@ -27,13 +27,10 @@ namespace VisionClosed
         private bool _loading = true;
 
         private bool _paramsSavedOnClose;
-        private bool _demoOn = true;
         private int _rxFrames;
         private int _rxPackets;
-        private int _rxLastFrames;
         private int _rxNoProduct;
         private int _rxSentinel;            //无效值帧数：视觉没测到发 -999 / -999…（多个九）
-        private int _sendFails;
         private int _lastSendFailLogTick;   //发送失败日志限速（TickCount），防连续失败刷屏
         private bool _robotHintShown;
         private int _lastNoProductLog;
@@ -115,12 +112,20 @@ namespace VisionClosed
 
         // ─────────────────────── 报文格式（菜单弹窗，界面不再摆控件） ───────────────────────
 
+        // ── 公共配置键：读写共用一份常量，避免两处字面量写不一致变成「写得进读不出」
+        private const string KDemo = "演示模式";
+        private const string KXPrefix = "解析X前缀";
+        private const string KSep = "解析分隔符";
+        private const string KSuffix = "解析后缀";
+        private const string KStrict = "严格模式";
+        private const string KDecimals = "下发小数位";
+        private const string KEnder = "下发结束符";
+
         /// <summary>把当前状态写进解析器；改完「接收设置」必须调一次</summary>
         private void ApplyParseFormat()
         {
             _parse.XPrefix = _recvPrefix;
             _parse.Sep = ParseFormat.Decode(_recvSepText);
-            _parse.YPrefix = "";
             _parse.Suffix = ParseFormat.Decode(_recvSuffixText);
         }
 
@@ -171,7 +176,6 @@ namespace VisionClosed
             }
 
             _rxPackets++;
-            _rxLastFrames = frames.Count;
 
             string cfg = "X前缀=[" + _parse.XPrefix + "] 分隔符=[" + ToText(_parse.Sep) +
                          "] 后缀=[" + ToText(_parse.Suffix) + "]";
@@ -240,19 +244,17 @@ namespace VisionClosed
             else
             {
                 parts = _parse.Tokens(s, false);
-                if (parts == null || parts.Length < 2) parts = _parse.AutoTokens(s);
+                if (parts.Length < 2) parts = _parse.AutoTokens(s);
                 if (parts.Length < 2) parts = Numbers(s);
             }
-            if (parts == null || parts.Length < 2) return;
+            if (parts.Length < 2) return;
 
             var v = new List<double>(8);
             for (int i = 0; i < parts.Length; i++)
             {
                 string p = parts[i].Trim().TrimEnd('.', ',', ';');
                 double d;
-                if (double.TryParse(p, NumberStyles.Float, CultureInfo.InvariantCulture, out d)
-                    && !double.IsNaN(d) && !double.IsInfinity(d))
-                    v.Add(d);
+                if (NumParse.Try(p, out d)) v.Add(d);
             }
             int n = v.Count;
             if (n < 2) return;
@@ -428,7 +430,6 @@ namespace VisionClosed
             var sender = RobotSender();
             if (sender == null)
             {
-                _sendFails++;
                 if (!_robotHintShown)
                 {
                     _robotHintShown = true;
@@ -451,7 +452,6 @@ namespace VisionClosed
 
             if (!sender.SendString(payload))
             {
-                _sendFails++;
                 if (txtLog != null && IsHandleCreated &&
                     Environment.TickCount - _lastSendFailLogTick >= 2000)
                 {
@@ -628,7 +628,6 @@ namespace VisionClosed
 
         private void SetDemo(bool on)
         {
-            _demoOn = on;
             for (int i = 0; i < PointCount; i++) _pts[i].Filter.Reset();
 
             if (on) StartDemo();
@@ -725,16 +724,16 @@ namespace VisionClosed
             if (kv.Count == 0) return;
 
             string mv;
-            if (kv.TryGetValue("演示模式", out mv)) toggleSwitch1.Checked = mv != "0";
+            if (kv.TryGetValue(KDemo, out mv)) toggleSwitch1.Checked = mv != "0";
 
-            if (kv.TryGetValue("解析X前缀", out mv)) _recvPrefix = mv;
-            if (kv.TryGetValue("解析分隔符", out mv)) _recvSepText = mv;
-            if (kv.TryGetValue("解析后缀", out mv)) _recvSuffixText = mv;
-            if (kv.TryGetValue("严格模式", out mv)) _strictParse = mv == "1";
+            if (kv.TryGetValue(KXPrefix, out mv)) _recvPrefix = mv;
+            if (kv.TryGetValue(KSep, out mv)) _recvSepText = mv;
+            if (kv.TryGetValue(KSuffix, out mv)) _recvSuffixText = mv;
+            if (kv.TryGetValue(KStrict, out mv)) _strictParse = mv == "1";
 
             int sd;
-            if (kv.TryGetValue("下发小数位", out mv) && int.TryParse(mv, out sd)) _sendDecimals = (int)Clamp(sd, 0, 6);
-            if (kv.TryGetValue("下发结束符", out mv)) _sendEnderText = mv;
+            if (kv.TryGetValue(KDecimals, out mv) && int.TryParse(mv, out sd)) _sendDecimals = (int)Clamp(sd, 0, 6);
+            if (kv.TryGetValue(KEnder, out mv)) _sendEnderText = mv;
 
             ApplyParseFormat();
 
@@ -789,13 +788,13 @@ namespace VisionClosed
         private bool SaveParams()
         {
             var kv = new Dictionary<string, string>();
-            kv["演示模式"] = toggleSwitch1.Checked ? "1" : "0";
-            kv["解析X前缀"] = _recvPrefix;
-            kv["解析分隔符"] = _recvSepText;
-            kv["解析后缀"] = _recvSuffixText;
-            kv["严格模式"] = _strictParse ? "1" : "0";
-            kv["下发小数位"] = _sendDecimals.ToString();
-            kv["下发结束符"] = _sendEnderText;
+            kv[KDemo] = toggleSwitch1.Checked ? "1" : "0";
+            kv[KXPrefix] = _recvPrefix;
+            kv[KSep] = _recvSepText;
+            kv[KSuffix] = _recvSuffixText;
+            kv[KStrict] = _strictParse ? "1" : "0";
+            kv[KDecimals] = _sendDecimals.ToString();
+            kv[KEnder] = _sendEnderText;
 
             for (int i = 0; i < PointCount; i++) _pts[i].SaveParams(kv);
 

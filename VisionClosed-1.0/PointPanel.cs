@@ -438,8 +438,6 @@ namespace VisionClosed
             for (int k = 0; k < _small.Length; k++) _small[k].Picked = k == i;
         }
 
-        public ChartMode ChartMode { get { return _mode; } }
-
         /// <summary>状态头：当前落点、本批补偿（判定圆内/圆外徽标已按需求去掉）</summary>
         public void ShowValues(float x, float y, Point2Df comp, bool hasComp, int pending, int samples,
                                bool suppressed, bool deadband, bool hasData)
@@ -465,12 +463,6 @@ namespace VisionClosed
             ResetCounts();
             _lblXy.Text = "X: -   Y: -";
             _lblComp.Text = "补偿: 采集中";
-            _big.Invalidate();
-            for (int i = 0; i < _small.Length; i++) _small[i].Invalidate();
-        }
-
-        public void InvalidateAll()
-        {
             _big.Invalidate();
             for (int i = 0; i < _small.Length; i++) _small[i].Invalidate();
         }
