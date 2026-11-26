@@ -50,7 +50,8 @@ namespace VisionClosed
             UpdateMethodParamUi();
 
             chkSend.Checked = _panel.SendEnabled;
-            txtDeadband.Text = _panel.Filter.Deadband.ToString("0.###");
+            txtDeadX.Text = _panel.Filter.DeadbandX.ToString("0.###");
+            txtDeadY.Text = _panel.Filter.DeadbandY.ToString("0.###");
             txtGainX.Text = _panel.Filter.GainX.ToString("0.###");
             txtGainY.Text = _panel.Filter.GainY.ToString("0.###");
             txtOffX.Text = _panel.Filter.OffsetX.ToString("0.###");
@@ -68,7 +69,7 @@ namespace VisionClosed
         /// <summary>点确定：全部写回本点位；数值非法的项维持原值并提示</summary>
         private void ApplyToPanel()
         {
-            double range, deadband, gx, gy, ox, oy, maxStep;
+            double range, deadX, deadY, gx, gy, ox, oy, maxStep;
             int samples;
 
             if (!NumParse.TryBox(txtRange, out range))
@@ -106,9 +107,13 @@ namespace VisionClosed
                                 "提示", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
-            if (!NumParse.TryBox(txtDeadband, out deadband))
+            if (!NumParse.TryBox(txtDeadX, out deadX))
             {
-                Warn("死区阈值", txtDeadband.Text); return;
+                Warn("X 死区阈值", txtDeadX.Text); return;
+            }
+            if (!NumParse.TryBox(txtDeadY, out deadY))
+            {
+                Warn("Y 死区阈值", txtDeadY.Text); return;
             }
             if (!NumParse.TryBox(txtGainX, out gx))
             {
@@ -166,7 +171,7 @@ namespace VisionClosed
 
             _panel.ApplyDialogRange(baseOff, xlo, xhi, ylo, yhi);
             _panel.ApplyDialogParams(range, samples, chkSend.Checked,
-                                     deadband, gx, gy, ox, oy, maxStep,
+                                     deadX, deadY, gx, gy, ox, oy, maxStep,
                                      cboDir.SelectedIndex == 1);
             _panel.ApplyDialogAngle(chkAngle.Checked, angDb, angGain, angOff, angStep);
             DialogResult = DialogResult.OK;

@@ -298,7 +298,7 @@ namespace VisionClosed
         /// 数值在弹窗里已校验，这里只做限幅兜底；发送补偿勾选会经 ParamsChanged 触发通道校验。
         /// </summary>
         public void ApplyDialogParams(double range, int samples, bool send,
-                                      double deadband, double gainX, double gainY,
+                                      double deadbandX, double deadbandY, double gainX, double gainY,
                                       double offsetX, double offsetY, double maxStep, bool invert)
         {
             SetDisplayRange(Clamp(range, 0.1, 10000));
@@ -311,7 +311,8 @@ namespace VisionClosed
             }
 
             _sendEnabled = send;
-            Filter.Deadband = Clamp(deadband, 0, 10000);
+            Filter.DeadbandX = Clamp(deadbandX, 0, 10000);
+            Filter.DeadbandY = Clamp(deadbandY, 0, 10000);
             Filter.GainX = Clamp(gainX, 0.2, 1.0);
             Filter.GainY = Clamp(gainY, 0.2, 1.0);
             Filter.OffsetX = Clamp(offsetX, -10000, 10000);
@@ -503,7 +504,13 @@ namespace VisionClosed
             if (kv.TryGetValue(Prefix + "采样数量", out v) && int.TryParse(v.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out n))
                 Samples = (int)Clamp(n, 2, 20000);
 
-            if (NumParse.FromDict(kv, Prefix + "死区", out d)) Filter.Deadband = Clamp(d, 0, 10000);
+            // 死区按轴拆开（旧版是单值「死区」，读不到新键就沿用它兜底）
+            double dbLegacy = 0;
+            bool dbHasLegacy = NumParse.FromDict(kv, Prefix + "死区", out dbLegacy);
+            Filter.DeadbandX = NumParse.FromDict(kv, Prefix + "死区X", out d) ? Clamp(d, 0, 10000)
+                             : (dbHasLegacy ? Clamp(dbLegacy, 0, 10000) : Filter.DeadbandX);
+            Filter.DeadbandY = NumParse.FromDict(kv, Prefix + "死区Y", out d) ? Clamp(d, 0, 10000)
+                             : (dbHasLegacy ? Clamp(dbLegacy, 0, 10000) : Filter.DeadbandY);
             if (NumParse.FromDict(kv, Prefix + "系数X", out d)) Filter.GainX = Clamp(d, 0.2, 1.0);
             if (NumParse.FromDict(kv, Prefix + "系数Y", out d)) Filter.GainY = Clamp(d, 0.2, 1.0);
             if (NumParse.FromDict(kv, Prefix + "偏置X", out d)) Filter.OffsetX = Clamp(d, -10000, 10000);
@@ -556,7 +563,9 @@ namespace VisionClosed
             kv[Prefix + "OK计数"] = OkCount.ToString();
             kv[Prefix + "NG计数"] = NgCount.ToString();
 
-            kv[Prefix + "死区"] = Filter.Deadband.ToString("0.###");
+            kv.Remove(Prefix + "死区");                         // 拆分前的单值死区，不再写
+            kv[Prefix + "死区X"] = Filter.DeadbandX.ToString("0.###");
+            kv[Prefix + "死区Y"] = Filter.DeadbandY.ToString("0.###");
             kv[Prefix + "系数X"] = Filter.GainX.ToString("0.###");
             kv[Prefix + "系数Y"] = Filter.GainY.ToString("0.###");
             kv[Prefix + "偏置X"] = Filter.OffsetX.ToString("0.###");

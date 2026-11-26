@@ -56,8 +56,11 @@ namespace VisionClosed
         /// <summary>限幅半径：到原点距离超过它的突变点剔除；限幅平均还拿它做相邻跳变阈值</summary>
         public double LimitRadius = 50.0;
 
-        /// <summary>死区：滤波后偏差的模长 ≤ 它就不修正（输出 0），避免追着噪声来回补。0 = 关</summary>
-        public double Deadband;
+        /// <summary>X 向死区：|X 偏差| ≤ 它就不补 X（该轴输出 0），避免追着噪声来回补。0 = 关</summary>
+        public double DeadbandX;
+
+        /// <summary>Y 向死区：同上，只管 Y 轴；两轴噪声水平不同就分别设。0 = 关</summary>
+        public double DeadbandY;
 
         /// <summary>补偿系数：输出 = 偏差 × 系数，X、Y 各自独立。小于 1 相当于阻尼，抑制过冲。1 = 不缩放</summary>
         public double GainX = 1.0;
@@ -91,6 +94,7 @@ namespace VisionClosed
 
         /// <summary>本批落在死区内：输出 0（明确不修正），可以发送</summary>
         public bool LastInDeadband { get; private set; }
+
 
         /// <summary>角度通道本批全部点被剔除：保持上一角度输出</summary>
         public bool LastAngleSuppressed { get; private set; }
@@ -273,9 +277,11 @@ namespace VisionClosed
             _lastFiltered = raw;
             _lastFilteredValid = true;
 
-            // 死区：偏差小到没有工艺意义，本批不做动态修正，只发固定偏置（若有）
-            double mag = Math.Sqrt((double)raw.x * raw.x + (double)raw.y * raw.y);
-            if (Deadband > 0 && mag <= Deadband)
+            // 死区：X、Y 各自独立判（两轴噪声通常不一样，用合成模长会互相牵连）
+            // 两轴都进死区 → 本批不做动态修正，只发固定偏置；单轴进死区 → 该轴补 0，另一轴照补
+            bool dbX = DeadbandX > 0 && Math.Abs(raw.x) <= DeadbandX;
+            bool dbY = DeadbandY > 0 && Math.Abs(raw.y) <= DeadbandY;
+            if (dbX && dbY)
             {
                 LastInDeadband = true;
                 _lastOut = new Point2Df((float)OffsetX, (float)OffsetY);
@@ -283,8 +289,8 @@ namespace VisionClosed
                 return _lastOut;
             }
 
-            double gx = raw.x * GainX;
-            double gy = raw.y * GainY;
+            double gx = (dbX ? 0 : raw.x) * GainX;
+            double gy = (dbY ? 0 : raw.y) * GainY;
             if (Invert) { gx = -gx; gy = -gy; }
 
             // 单步限幅：按向量模长等比缩放，方向不变；只限动态补偿，附加偏置不受限

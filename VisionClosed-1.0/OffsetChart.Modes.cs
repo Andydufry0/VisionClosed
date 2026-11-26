@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 
@@ -763,7 +763,7 @@ namespace VisionClosed
         /// <summary>
         /// 产品 CPK 统计表（照雨进 CPK 报告模板 X3483 914-14349-01 的 CPK 表版式）：
         /// 上半 = 统计区，列与模板左中段同序同义：项目 | USL | LSL | Maximum | Minimum | Mean | Std Dev | Cp | UCPK | LCPK | Cpk | Yield；
-        /// 下半 = 实测数据区，与模板右侧 AI~ED 同结构：件号一列一件横排，行 = X 分量 / Y 分量 / 偏移距离；
+        /// 下半 = 实测数据区，与模板右侧 AI~ED 同结构：样本号一列一个横排，行 = X 分量 / Y 分量 / 偏移距离；
         /// 实测数据一屏放不下就按同版式往下分块续排（块 0 最新，往下更旧），把整个面板铺满。
         /// 细实线网格、全部居中，字号 10pt 随系统 DPI 缩放，保证简洁清楚。
         /// X/Y 按判定范围上下限做双边 Cpk；偏移距离为单边规格（USL=等效规格半径，无 LCPK）；
@@ -901,7 +901,8 @@ namespace VisionClosed
                     new RectangleF(left + nameW + 9 * colW + 1, ty, colW - 2, rowH), TickCenter);
             }
 
-            //下表：实测数据（件号 + 三个项目逐件值），块 0 最新，往下铺更旧
+            //下表：实测数据（样本号 + 三个项目逐样本值）：最新在左上角，按阅读顺序（左→右、上→下）逐格更旧，
+            //最旧的从右下角退出——工业检测结果表的常规做法（单一阅读方向，不做蛇形回读）
             if (blocks > 0)
             {
                 float x0 = left + nameW;
@@ -919,12 +920,13 @@ namespace VisionClosed
                     int used = Math.Max(0, Math.Min(k, shown - b * k));
                     int hy = sampleTop + b * 4 * rowH;
 
-                    //件号行（整表连续编 1..shown）
-                    g.DrawString("件号", hf, TickBrush,
+                    //样本号行（整表连续编 1..shown，号大=新）
+                    g.DrawString("样本号", hf, TickBrush,
                         new RectangleF(left + 4, hy + (rowH - hf.Height) / 2f, nameW - 8, rowH), TickLeft);
                     for (int j = 0; j < used; j++)
                     {
-                        int ordinal = shown - b * k - used + j + 1;
+                        int backH = b * k + j;                   //距最新的步数：左上=最新，逐格往后更旧
+                        int ordinal = shown - backH;
                         g.DrawString(ordinal.ToString(), tf, TickBrush,
                             new RectangleF(x0 + j * sCellW, hy + (rowH - tf.Height) / 2f, sCellW, rowH), TickCenter);
                     }
@@ -941,8 +943,8 @@ namespace VisionClosed
 
                         for (int j = 0; j < used; j++)
                         {
-                            int idx = total - b * k - used + j;
-                            int p = _data.RingOf(idx);
+                            int back = b * k + j;                    //距最新的步数：左上=最新，逐格往后更旧
+                            int p = _data.RingOf(back);
                             double v;
                             bool ng;
                             if (r == 0) { v = _data.Xs[p]; ng = v < st.Lsl || v > st.Usl; }
@@ -958,9 +960,9 @@ namespace VisionClosed
 
             //底部说明：判定规则（两行短句，窄面板也不截断）
             int noteTop = (blocks > 0 ? sampleTop + blocks * 4 * rowH : statBottom) + 4;
-            g.DrawString("判定：Target Cpk=1.33，绿=达标、红=未达标、灰=样本不足(n<30)",
+            g.DrawString("判定 Target Cpk=1.33（绿达标/红未达标/灰 n<30） · 统计用全部 " + total + " 件 · 下表显示最近 " + shown + " 件",
                 tf, HintBrush, new RectangleF(left, noteTop, width, noteH + 4), TickLeft);
-            g.DrawString("σ=MR̄/1.128（AIAG） · Yield 单位 % · UCPK/LCPK=Cpu/Cpl · 距离单边规格 · 红=超负规格",
+            g.DrawString("σ=MR̄/1.128（AIAG） · Yield 单位 % · UCPK/LCPK=Cpu/Cpl · 红=超规格",
                 tf, HintBrush, new RectangleF(left, noteTop + 6 + noteH, width, noteH + 4), TickLeft);
         }
 

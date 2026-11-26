@@ -34,7 +34,8 @@ namespace VisionClosed
             txtYhi = new System.Windows.Forms.TextBox();
             txtSamples = new System.Windows.Forms.TextBox();
             chkSend = new System.Windows.Forms.CheckBox();
-            txtDeadband = new System.Windows.Forms.TextBox();
+            txtDeadX = new System.Windows.Forms.TextBox();
+            txtDeadY = new System.Windows.Forms.TextBox();
             txtMaxStep = new System.Windows.Forms.TextBox();
             txtGainX = new System.Windows.Forms.TextBox();
             txtGainY = new System.Windows.Forms.TextBox();
@@ -65,7 +66,8 @@ namespace VisionClosed
             lblSamples = new System.Windows.Forms.Label();
             grpOutput = new System.Windows.Forms.GroupBox();
             tlpOutput = new System.Windows.Forms.TableLayoutPanel();
-            lblDeadband = new System.Windows.Forms.Label();
+            lblDeadX = new System.Windows.Forms.Label();
+            lblDeadY = new System.Windows.Forms.Label();
             lblMaxStep = new System.Windows.Forms.Label();
             lblGainX = new System.Windows.Forms.Label();
             lblGainY = new System.Windows.Forms.Label();
@@ -99,18 +101,18 @@ namespace VisionClosed
             tlpMethod.SetColumnSpan(cboMethod, 3);
             cboMethod.Dock = System.Windows.Forms.DockStyle.Fill;
             cboMethod.DropDownStyle = System.Windows.Forms.ComboBoxStyle.DropDownList;
-            cboMethod.Location = new System.Drawing.Point(103, 3);
+            cboMethod.Location = new System.Drawing.Point(113, 3);
             cboMethod.Name = "cboMethod";
-            cboMethod.Size = new System.Drawing.Size(608, 32);
+            cboMethod.Size = new System.Drawing.Size(604, 32);
             cboMethod.TabIndex = 1;
             tip.SetToolTip(cboMethod, "本批均值与上批输出加权，越大越跟手；详见各方法悬停提示");
             // 
             // txtBase
             // 
             txtBase.Dock = System.Windows.Forms.DockStyle.Fill;
-            txtBase.Location = new System.Drawing.Point(103, 3);
+            txtBase.Location = new System.Drawing.Point(113, 3);
             txtBase.Name = "txtBase";
-            txtBase.Size = new System.Drawing.Size(144, 30);
+            txtBase.Size = new System.Drawing.Size(241, 30);
             txtBase.TabIndex = 1;
             txtBase.TextAlign = System.Windows.Forms.HorizontalAlignment.Center;
             tip.SetToolTip(txtBase, "原始值减去它 = 真实偏移");
@@ -118,9 +120,9 @@ namespace VisionClosed
             // txtRange
             // 
             txtRange.Dock = System.Windows.Forms.DockStyle.Fill;
-            txtRange.Location = new System.Drawing.Point(353, 3);
+            txtRange.Location = new System.Drawing.Point(470, 3);
             txtRange.Name = "txtRange";
-            txtRange.Size = new System.Drawing.Size(358, 30);
+            txtRange.Size = new System.Drawing.Size(241, 30);
             txtRange.TabIndex = 3;
             txtRange.TextAlign = System.Windows.Forms.HorizontalAlignment.Center;
             tip.SetToolTip(txtRange, "坐标轴显示 ± 多少，只影响看图");
@@ -128,9 +130,9 @@ namespace VisionClosed
             // txtXlo
             // 
             txtXlo.Dock = System.Windows.Forms.DockStyle.Fill;
-            txtXlo.Location = new System.Drawing.Point(103, 39);
+            txtXlo.Location = new System.Drawing.Point(113, 39);
             txtXlo.Name = "txtXlo";
-            txtXlo.Size = new System.Drawing.Size(144, 30);
+            txtXlo.Size = new System.Drawing.Size(241, 30);
             txtXlo.TabIndex = 5;
             txtXlo.TextAlign = System.Windows.Forms.HorizontalAlignment.Center;
             tip.SetToolTip(txtXlo, "原始值落在上下限内才算 OK");
@@ -138,9 +140,9 @@ namespace VisionClosed
             // txtXhi
             // 
             txtXhi.Dock = System.Windows.Forms.DockStyle.Fill;
-            txtXhi.Location = new System.Drawing.Point(353, 39);
+            txtXhi.Location = new System.Drawing.Point(470, 39);
             txtXhi.Name = "txtXhi";
-            txtXhi.Size = new System.Drawing.Size(358, 30);
+            txtXhi.Size = new System.Drawing.Size(241, 30);
             txtXhi.TabIndex = 7;
             txtXhi.TextAlign = System.Windows.Forms.HorizontalAlignment.Center;
             tip.SetToolTip(txtXhi, "原始值落在上下限内才算 OK");
@@ -148,9 +150,9 @@ namespace VisionClosed
             // txtYlo
             // 
             txtYlo.Dock = System.Windows.Forms.DockStyle.Fill;
-            txtYlo.Location = new System.Drawing.Point(103, 75);
+            txtYlo.Location = new System.Drawing.Point(113, 75);
             txtYlo.Name = "txtYlo";
-            txtYlo.Size = new System.Drawing.Size(144, 30);
+            txtYlo.Size = new System.Drawing.Size(241, 30);
             txtYlo.TabIndex = 9;
             txtYlo.TextAlign = System.Windows.Forms.HorizontalAlignment.Center;
             tip.SetToolTip(txtYlo, "原始值落在上下限内才算 OK");
@@ -158,9 +160,9 @@ namespace VisionClosed
             // txtYhi
             // 
             txtYhi.Dock = System.Windows.Forms.DockStyle.Fill;
-            txtYhi.Location = new System.Drawing.Point(353, 75);
+            txtYhi.Location = new System.Drawing.Point(470, 75);
             txtYhi.Name = "txtYhi";
-            txtYhi.Size = new System.Drawing.Size(358, 30);
+            txtYhi.Size = new System.Drawing.Size(241, 30);
             txtYhi.TabIndex = 11;
             txtYhi.TextAlign = System.Windows.Forms.HorizontalAlignment.Center;
             tip.SetToolTip(txtYhi, "原始值落在上下限内才算 OK");
@@ -168,9 +170,9 @@ namespace VisionClosed
             // txtSamples
             // 
             txtSamples.Dock = System.Windows.Forms.DockStyle.Fill;
-            txtSamples.Location = new System.Drawing.Point(103, 111);
+            txtSamples.Location = new System.Drawing.Point(113, 111);
             txtSamples.Name = "txtSamples";
-            txtSamples.Size = new System.Drawing.Size(144, 30);
+            txtSamples.Size = new System.Drawing.Size(241, 30);
             txtSamples.TabIndex = 13;
             txtSamples.TextAlign = System.Windows.Forms.HorizontalAlignment.Center;
             tip.SetToolTip(txtSamples, "攒够这么多帧算一次补偿并下发");
@@ -186,32 +188,42 @@ namespace VisionClosed
             chkSend.Text = "发送补偿值（不勾 = 本路永远发 0）";
             tip.SetToolTip(chkSend, "本点位参与下发；不勾 = 本路永远发 0");
             // 
-            // txtDeadband
+            // txtDeadX
             // 
-            txtDeadband.Dock = System.Windows.Forms.DockStyle.Fill;
-            txtDeadband.Location = new System.Drawing.Point(103, 33);
-            txtDeadband.Name = "txtDeadband";
-            txtDeadband.Size = new System.Drawing.Size(144, 30);
-            txtDeadband.TabIndex = 2;
-            txtDeadband.TextAlign = System.Windows.Forms.HorizontalAlignment.Center;
-            tip.SetToolTip(txtDeadband, "偏差小于它就不修正，发 0");
+            txtDeadX.Dock = System.Windows.Forms.DockStyle.Fill;
+            txtDeadX.Location = new System.Drawing.Point(113, 33);
+            txtDeadX.Name = "txtDeadX";
+            txtDeadX.Size = new System.Drawing.Size(241, 30);
+            txtDeadX.TabIndex = 2;
+            txtDeadX.TextAlign = System.Windows.Forms.HorizontalAlignment.Center;
+            tip.SetToolTip(txtDeadX, "X 轴死区：|X 偏差| 小于它就补 0，另一轴照补。0 = 关");
+            // 
+            // txtDeadY
+            // 
+            txtDeadY.Dock = System.Windows.Forms.DockStyle.Fill;
+            txtDeadY.Location = new System.Drawing.Point(470, 33);
+            txtDeadY.Name = "txtDeadY";
+            txtDeadY.Size = new System.Drawing.Size(241, 30);
+            txtDeadY.TabIndex = 4;
+            txtDeadY.TextAlign = System.Windows.Forms.HorizontalAlignment.Center;
+            tip.SetToolTip(txtDeadY, "Y 轴死区：|Y 偏差| 小于它就补 0，另一轴照补。0 = 关");
             // 
             // txtMaxStep
             // 
             txtMaxStep.Dock = System.Windows.Forms.DockStyle.Fill;
-            txtMaxStep.Location = new System.Drawing.Point(353, 33);
+            txtMaxStep.Location = new System.Drawing.Point(113, 138);
             txtMaxStep.Name = "txtMaxStep";
-            txtMaxStep.Size = new System.Drawing.Size(358, 30);
-            txtMaxStep.TabIndex = 4;
+            txtMaxStep.Size = new System.Drawing.Size(241, 30);
+            txtMaxStep.TabIndex = 14;
             txtMaxStep.TextAlign = System.Windows.Forms.HorizontalAlignment.Center;
             tip.SetToolTip(txtMaxStep, "单次下发的模长上限；0=不限");
             // 
             // txtGainX
             // 
             txtGainX.Dock = System.Windows.Forms.DockStyle.Fill;
-            txtGainX.Location = new System.Drawing.Point(103, 69);
+            txtGainX.Location = new System.Drawing.Point(113, 69);
             txtGainX.Name = "txtGainX";
-            txtGainX.Size = new System.Drawing.Size(144, 30);
+            txtGainX.Size = new System.Drawing.Size(241, 30);
             txtGainX.TabIndex = 6;
             txtGainX.TextAlign = System.Windows.Forms.HorizontalAlignment.Center;
             tip.SetToolTip(txtGainX, "偏差×系数=下发量；0.2~1.0 阻尼");
@@ -219,9 +231,9 @@ namespace VisionClosed
             // txtGainY
             // 
             txtGainY.Dock = System.Windows.Forms.DockStyle.Fill;
-            txtGainY.Location = new System.Drawing.Point(353, 69);
+            txtGainY.Location = new System.Drawing.Point(470, 69);
             txtGainY.Name = "txtGainY";
-            txtGainY.Size = new System.Drawing.Size(358, 30);
+            txtGainY.Size = new System.Drawing.Size(241, 30);
             txtGainY.TabIndex = 8;
             txtGainY.TextAlign = System.Windows.Forms.HorizontalAlignment.Center;
             tip.SetToolTip(txtGainY, "偏差×系数=下发量；0.2~1.0 阻尼");
@@ -229,9 +241,9 @@ namespace VisionClosed
             // txtOffX
             // 
             txtOffX.Dock = System.Windows.Forms.DockStyle.Fill;
-            txtOffX.Location = new System.Drawing.Point(103, 105);
+            txtOffX.Location = new System.Drawing.Point(113, 105);
             txtOffX.Name = "txtOffX";
-            txtOffX.Size = new System.Drawing.Size(144, 30);
+            txtOffX.Size = new System.Drawing.Size(241, 30);
             txtOffX.TabIndex = 10;
             txtOffX.TextAlign = System.Windows.Forms.HorizontalAlignment.Center;
             tip.SetToolTip(txtOffX, "附加偏置，直接加在补偿值上消零偏");
@@ -239,22 +251,21 @@ namespace VisionClosed
             // txtOffY
             // 
             txtOffY.Dock = System.Windows.Forms.DockStyle.Fill;
-            txtOffY.Location = new System.Drawing.Point(353, 105);
+            txtOffY.Location = new System.Drawing.Point(470, 105);
             txtOffY.Name = "txtOffY";
-            txtOffY.Size = new System.Drawing.Size(358, 30);
+            txtOffY.Size = new System.Drawing.Size(241, 30);
             txtOffY.TabIndex = 12;
             txtOffY.TextAlign = System.Windows.Forms.HorizontalAlignment.Center;
             tip.SetToolTip(txtOffY, "附加偏置，直接加在补偿值上消零偏");
             // 
             // cboDir
             // 
-            tlpOutput.SetColumnSpan(cboDir, 3);
             cboDir.Dock = System.Windows.Forms.DockStyle.Fill;
             cboDir.DropDownStyle = System.Windows.Forms.ComboBoxStyle.DropDownList;
-            cboDir.Location = new System.Drawing.Point(103, 141);
+            cboDir.Location = new System.Drawing.Point(470, 138);
             cboDir.Name = "cboDir";
-            cboDir.Size = new System.Drawing.Size(608, 32);
-            cboDir.TabIndex = 14;
+            cboDir.Size = new System.Drawing.Size(241, 32);
+            cboDir.TabIndex = 16;
             tip.SetToolTip(cboDir, "要修正量而不是偏差时选反向");
             // 
             // chkAngle
@@ -271,9 +282,9 @@ namespace VisionClosed
             // txtAngDb
             // 
             txtAngDb.Dock = System.Windows.Forms.DockStyle.Fill;
-            txtAngDb.Location = new System.Drawing.Point(103, 33);
+            txtAngDb.Location = new System.Drawing.Point(113, 33);
             txtAngDb.Name = "txtAngDb";
-            txtAngDb.Size = new System.Drawing.Size(144, 30);
+            txtAngDb.Size = new System.Drawing.Size(241, 30);
             txtAngDb.TabIndex = 2;
             txtAngDb.TextAlign = System.Windows.Forms.HorizontalAlignment.Center;
             tip.SetToolTip(txtAngDb, "角度小于它就不修正，发 0");
@@ -281,9 +292,9 @@ namespace VisionClosed
             // txtAngGain
             // 
             txtAngGain.Dock = System.Windows.Forms.DockStyle.Fill;
-            txtAngGain.Location = new System.Drawing.Point(353, 33);
+            txtAngGain.Location = new System.Drawing.Point(470, 33);
             txtAngGain.Name = "txtAngGain";
-            txtAngGain.Size = new System.Drawing.Size(358, 30);
+            txtAngGain.Size = new System.Drawing.Size(241, 30);
             txtAngGain.TabIndex = 4;
             txtAngGain.TextAlign = System.Windows.Forms.HorizontalAlignment.Center;
             tip.SetToolTip(txtAngGain, "角度×系数 = 下发角度");
@@ -291,9 +302,9 @@ namespace VisionClosed
             // txtAngOff
             // 
             txtAngOff.Dock = System.Windows.Forms.DockStyle.Fill;
-            txtAngOff.Location = new System.Drawing.Point(103, 69);
+            txtAngOff.Location = new System.Drawing.Point(113, 69);
             txtAngOff.Name = "txtAngOff";
-            txtAngOff.Size = new System.Drawing.Size(144, 30);
+            txtAngOff.Size = new System.Drawing.Size(241, 30);
             txtAngOff.TabIndex = 6;
             txtAngOff.TextAlign = System.Windows.Forms.HorizontalAlignment.Center;
             tip.SetToolTip(txtAngOff, "固定加在角度输出上消角度零偏");
@@ -301,9 +312,9 @@ namespace VisionClosed
             // txtAngStep
             // 
             txtAngStep.Dock = System.Windows.Forms.DockStyle.Fill;
-            txtAngStep.Location = new System.Drawing.Point(353, 69);
+            txtAngStep.Location = new System.Drawing.Point(470, 69);
             txtAngStep.Name = "txtAngStep";
-            txtAngStep.Size = new System.Drawing.Size(358, 30);
+            txtAngStep.Size = new System.Drawing.Size(241, 30);
             txtAngStep.TabIndex = 8;
             txtAngStep.TextAlign = System.Windows.Forms.HorizontalAlignment.Center;
             tip.SetToolTip(txtAngStep, "单次下发角度上限；0=不限");
@@ -376,10 +387,10 @@ namespace VisionClosed
             tlpMethod.AutoSize = true;
             tlpMethod.AutoSizeMode = System.Windows.Forms.AutoSizeMode.GrowAndShrink;
             tlpMethod.ColumnCount = 4;
-            tlpMethod.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 100F));
-            tlpMethod.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 150F));
-            tlpMethod.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 100F));
-            tlpMethod.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 150F));
+                        tlpMethod.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 110F));
+            tlpMethod.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 247F));
+            tlpMethod.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 110F));
+            tlpMethod.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 247F));
             tlpMethod.Controls.Add(lblMethod, 0, 0);
             tlpMethod.Controls.Add(cboMethod, 1, 0);
             tlpMethod.Controls.Add(lblMethodParam, 0, 1);
@@ -398,7 +409,7 @@ namespace VisionClosed
             lblMethod.Dock = System.Windows.Forms.DockStyle.Fill;
             lblMethod.Location = new System.Drawing.Point(3, 0);
             lblMethod.Name = "lblMethod";
-            lblMethod.Size = new System.Drawing.Size(94, 38);
+            lblMethod.Size = new System.Drawing.Size(104, 38);
             lblMethod.TabIndex = 0;
             lblMethod.Text = "补偿方法";
             lblMethod.TextAlign = System.Drawing.ContentAlignment.MiddleRight;
@@ -408,7 +419,7 @@ namespace VisionClosed
             lblMethodParam.Dock = System.Windows.Forms.DockStyle.Fill;
             lblMethodParam.Location = new System.Drawing.Point(3, 38);
             lblMethodParam.Name = "lblMethodParam";
-            lblMethodParam.Size = new System.Drawing.Size(94, 36);
+            lblMethodParam.Size = new System.Drawing.Size(104, 36);
             lblMethodParam.TabIndex = 2;
             lblMethodParam.Text = "方法参数";
             lblMethodParam.TextAlign = System.Drawing.ContentAlignment.MiddleRight;
@@ -417,9 +428,9 @@ namespace VisionClosed
             // 
             tlpMethod.SetColumnSpan(txtMethodParam, 3);
             txtMethodParam.Dock = System.Windows.Forms.DockStyle.Fill;
-            txtMethodParam.Location = new System.Drawing.Point(103, 41);
+            txtMethodParam.Location = new System.Drawing.Point(113, 41);
             txtMethodParam.Name = "txtMethodParam";
-            txtMethodParam.Size = new System.Drawing.Size(608, 30);
+            txtMethodParam.Size = new System.Drawing.Size(604, 30);
             txtMethodParam.TabIndex = 3;
             txtMethodParam.TextAlign = System.Windows.Forms.HorizontalAlignment.Center;
             // 
@@ -441,10 +452,10 @@ namespace VisionClosed
             tlpJudge.AutoSize = true;
             tlpJudge.AutoSizeMode = System.Windows.Forms.AutoSizeMode.GrowAndShrink;
             tlpJudge.ColumnCount = 4;
-            tlpJudge.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 100F));
-            tlpJudge.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 150F));
-            tlpJudge.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 100F));
-            tlpJudge.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 150F));
+                        tlpJudge.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 110F));
+            tlpJudge.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 247F));
+            tlpJudge.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 110F));
+            tlpJudge.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 247F));
             tlpJudge.Controls.Add(lblBase, 0, 0);
             tlpJudge.Controls.Add(txtBase, 1, 0);
             tlpJudge.Controls.Add(lblRange, 2, 0);
@@ -475,7 +486,7 @@ namespace VisionClosed
             lblBase.Dock = System.Windows.Forms.DockStyle.Fill;
             lblBase.Location = new System.Drawing.Point(3, 0);
             lblBase.Name = "lblBase";
-            lblBase.Size = new System.Drawing.Size(94, 36);
+            lblBase.Size = new System.Drawing.Size(104, 36);
             lblBase.TabIndex = 0;
             lblBase.Text = "基准值";
             lblBase.TextAlign = System.Drawing.ContentAlignment.MiddleRight;
@@ -483,9 +494,9 @@ namespace VisionClosed
             // lblRange
             // 
             lblRange.Dock = System.Windows.Forms.DockStyle.Fill;
-            lblRange.Location = new System.Drawing.Point(253, 0);
+            lblRange.Location = new System.Drawing.Point(263, 0);
             lblRange.Name = "lblRange";
-            lblRange.Size = new System.Drawing.Size(94, 36);
+            lblRange.Size = new System.Drawing.Size(104, 36);
             lblRange.TabIndex = 2;
             lblRange.Text = "显示范围";
             lblRange.TextAlign = System.Drawing.ContentAlignment.MiddleRight;
@@ -495,7 +506,7 @@ namespace VisionClosed
             lblXlo.Dock = System.Windows.Forms.DockStyle.Fill;
             lblXlo.Location = new System.Drawing.Point(3, 36);
             lblXlo.Name = "lblXlo";
-            lblXlo.Size = new System.Drawing.Size(94, 36);
+            lblXlo.Size = new System.Drawing.Size(104, 36);
             lblXlo.TabIndex = 4;
             lblXlo.Text = "X 下限";
             lblXlo.TextAlign = System.Drawing.ContentAlignment.MiddleRight;
@@ -503,9 +514,9 @@ namespace VisionClosed
             // lblXhi
             // 
             lblXhi.Dock = System.Windows.Forms.DockStyle.Fill;
-            lblXhi.Location = new System.Drawing.Point(253, 36);
+            lblXhi.Location = new System.Drawing.Point(263, 36);
             lblXhi.Name = "lblXhi";
-            lblXhi.Size = new System.Drawing.Size(94, 36);
+            lblXhi.Size = new System.Drawing.Size(104, 36);
             lblXhi.TabIndex = 6;
             lblXhi.Text = "X 上限";
             lblXhi.TextAlign = System.Drawing.ContentAlignment.MiddleRight;
@@ -515,7 +526,7 @@ namespace VisionClosed
             lblYlo.Dock = System.Windows.Forms.DockStyle.Fill;
             lblYlo.Location = new System.Drawing.Point(3, 72);
             lblYlo.Name = "lblYlo";
-            lblYlo.Size = new System.Drawing.Size(94, 36);
+            lblYlo.Size = new System.Drawing.Size(104, 36);
             lblYlo.TabIndex = 8;
             lblYlo.Text = "Y 下限";
             lblYlo.TextAlign = System.Drawing.ContentAlignment.MiddleRight;
@@ -523,9 +534,9 @@ namespace VisionClosed
             // lblYhi
             // 
             lblYhi.Dock = System.Windows.Forms.DockStyle.Fill;
-            lblYhi.Location = new System.Drawing.Point(253, 72);
+            lblYhi.Location = new System.Drawing.Point(263, 72);
             lblYhi.Name = "lblYhi";
-            lblYhi.Size = new System.Drawing.Size(94, 36);
+            lblYhi.Size = new System.Drawing.Size(104, 36);
             lblYhi.TabIndex = 10;
             lblYhi.Text = "Y 上限";
             lblYhi.TextAlign = System.Drawing.ContentAlignment.MiddleRight;
@@ -535,7 +546,7 @@ namespace VisionClosed
             lblSamples.Dock = System.Windows.Forms.DockStyle.Fill;
             lblSamples.Location = new System.Drawing.Point(3, 108);
             lblSamples.Name = "lblSamples";
-            lblSamples.Size = new System.Drawing.Size(94, 36);
+            lblSamples.Size = new System.Drawing.Size(104, 36);
             lblSamples.TabIndex = 12;
             lblSamples.Text = "采样数量";
             lblSamples.TextAlign = System.Drawing.ContentAlignment.MiddleRight;
@@ -558,15 +569,15 @@ namespace VisionClosed
             tlpOutput.AutoSize = true;
             tlpOutput.AutoSizeMode = System.Windows.Forms.AutoSizeMode.GrowAndShrink;
             tlpOutput.ColumnCount = 4;
-            tlpOutput.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 100F));
-            tlpOutput.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 150F));
-            tlpOutput.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 100F));
-            tlpOutput.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 150F));
+                        tlpOutput.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 110F));
+            tlpOutput.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 247F));
+            tlpOutput.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 110F));
+            tlpOutput.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 247F));
             tlpOutput.Controls.Add(chkSend, 0, 0);
-            tlpOutput.Controls.Add(lblDeadband, 0, 1);
-            tlpOutput.Controls.Add(txtDeadband, 1, 1);
-            tlpOutput.Controls.Add(lblMaxStep, 2, 1);
-            tlpOutput.Controls.Add(txtMaxStep, 3, 1);
+            tlpOutput.Controls.Add(lblDeadX, 0, 1);
+            tlpOutput.Controls.Add(txtDeadX, 1, 1);
+            tlpOutput.Controls.Add(lblDeadY, 2, 1);
+            tlpOutput.Controls.Add(txtDeadY, 3, 1);
             tlpOutput.Controls.Add(lblGainX, 0, 2);
             tlpOutput.Controls.Add(txtGainX, 1, 2);
             tlpOutput.Controls.Add(lblGainY, 2, 2);
@@ -575,8 +586,10 @@ namespace VisionClosed
             tlpOutput.Controls.Add(txtOffX, 1, 3);
             tlpOutput.Controls.Add(lblOffY, 2, 3);
             tlpOutput.Controls.Add(txtOffY, 3, 3);
-            tlpOutput.Controls.Add(lblDir, 0, 4);
-            tlpOutput.Controls.Add(cboDir, 1, 4);
+            tlpOutput.Controls.Add(lblMaxStep, 0, 4);
+            tlpOutput.Controls.Add(txtMaxStep, 1, 4);
+            tlpOutput.Controls.Add(lblDir, 2, 4);
+            tlpOutput.Controls.Add(cboDir, 3, 4);
             tlpOutput.Dock = System.Windows.Forms.DockStyle.Top;
             tlpOutput.Location = new System.Drawing.Point(3, 26);
             tlpOutput.Name = "tlpOutput";
@@ -589,23 +602,33 @@ namespace VisionClosed
             tlpOutput.Size = new System.Drawing.Size(714, 176);
             tlpOutput.TabIndex = 0;
             // 
-            // lblDeadband
+            // lblDeadX
             // 
-            lblDeadband.Dock = System.Windows.Forms.DockStyle.Fill;
-            lblDeadband.Location = new System.Drawing.Point(3, 30);
-            lblDeadband.Name = "lblDeadband";
-            lblDeadband.Size = new System.Drawing.Size(94, 36);
-            lblDeadband.TabIndex = 1;
-            lblDeadband.Text = "死区阈值";
-            lblDeadband.TextAlign = System.Drawing.ContentAlignment.MiddleRight;
+            lblDeadX.Dock = System.Windows.Forms.DockStyle.Fill;
+            lblDeadX.Location = new System.Drawing.Point(3, 30);
+            lblDeadX.Name = "lblDeadX";
+            lblDeadX.Size = new System.Drawing.Size(104, 36);
+            lblDeadX.TabIndex = 1;
+            lblDeadX.Text = "死区 X";
+            lblDeadX.TextAlign = System.Drawing.ContentAlignment.MiddleRight;
+            // 
+            // lblDeadY
+            // 
+            lblDeadY.Dock = System.Windows.Forms.DockStyle.Fill;
+            lblDeadY.Location = new System.Drawing.Point(263, 30);
+            lblDeadY.Name = "lblDeadY";
+            lblDeadY.Size = new System.Drawing.Size(104, 36);
+            lblDeadY.TabIndex = 3;
+            lblDeadY.Text = "死区 Y";
+            lblDeadY.TextAlign = System.Drawing.ContentAlignment.MiddleRight;
             // 
             // lblMaxStep
             // 
             lblMaxStep.Dock = System.Windows.Forms.DockStyle.Fill;
-            lblMaxStep.Location = new System.Drawing.Point(253, 30);
+            lblMaxStep.Location = new System.Drawing.Point(3, 138);
             lblMaxStep.Name = "lblMaxStep";
-            lblMaxStep.Size = new System.Drawing.Size(94, 36);
-            lblMaxStep.TabIndex = 3;
+            lblMaxStep.Size = new System.Drawing.Size(104, 36);
+            lblMaxStep.TabIndex = 13;
             lblMaxStep.Text = "单步限幅";
             lblMaxStep.TextAlign = System.Drawing.ContentAlignment.MiddleRight;
             // 
@@ -614,7 +637,7 @@ namespace VisionClosed
             lblGainX.Dock = System.Windows.Forms.DockStyle.Fill;
             lblGainX.Location = new System.Drawing.Point(3, 66);
             lblGainX.Name = "lblGainX";
-            lblGainX.Size = new System.Drawing.Size(94, 36);
+            lblGainX.Size = new System.Drawing.Size(104, 36);
             lblGainX.TabIndex = 5;
             lblGainX.Text = "X 系数";
             lblGainX.TextAlign = System.Drawing.ContentAlignment.MiddleRight;
@@ -622,9 +645,9 @@ namespace VisionClosed
             // lblGainY
             // 
             lblGainY.Dock = System.Windows.Forms.DockStyle.Fill;
-            lblGainY.Location = new System.Drawing.Point(253, 66);
+            lblGainY.Location = new System.Drawing.Point(263, 66);
             lblGainY.Name = "lblGainY";
-            lblGainY.Size = new System.Drawing.Size(94, 36);
+            lblGainY.Size = new System.Drawing.Size(104, 36);
             lblGainY.TabIndex = 7;
             lblGainY.Text = "Y 系数";
             lblGainY.TextAlign = System.Drawing.ContentAlignment.MiddleRight;
@@ -634,7 +657,7 @@ namespace VisionClosed
             lblOffX.Dock = System.Windows.Forms.DockStyle.Fill;
             lblOffX.Location = new System.Drawing.Point(3, 102);
             lblOffX.Name = "lblOffX";
-            lblOffX.Size = new System.Drawing.Size(94, 36);
+            lblOffX.Size = new System.Drawing.Size(104, 36);
             lblOffX.TabIndex = 9;
             lblOffX.Text = "X 偏置";
             lblOffX.TextAlign = System.Drawing.ContentAlignment.MiddleRight;
@@ -642,9 +665,9 @@ namespace VisionClosed
             // lblOffY
             // 
             lblOffY.Dock = System.Windows.Forms.DockStyle.Fill;
-            lblOffY.Location = new System.Drawing.Point(253, 102);
+            lblOffY.Location = new System.Drawing.Point(263, 102);
             lblOffY.Name = "lblOffY";
-            lblOffY.Size = new System.Drawing.Size(94, 36);
+            lblOffY.Size = new System.Drawing.Size(104, 36);
             lblOffY.TabIndex = 11;
             lblOffY.Text = "Y 偏置";
             lblOffY.TextAlign = System.Drawing.ContentAlignment.MiddleRight;
@@ -652,10 +675,10 @@ namespace VisionClosed
             // lblDir
             // 
             lblDir.Dock = System.Windows.Forms.DockStyle.Fill;
-            lblDir.Location = new System.Drawing.Point(3, 138);
+            lblDir.Location = new System.Drawing.Point(263, 138);
             lblDir.Name = "lblDir";
-            lblDir.Size = new System.Drawing.Size(94, 38);
-            lblDir.TabIndex = 13;
+            lblDir.Size = new System.Drawing.Size(104, 36);
+            lblDir.TabIndex = 15;
             lblDir.Text = "输出方向";
             lblDir.TextAlign = System.Drawing.ContentAlignment.MiddleRight;
             // 
@@ -677,10 +700,10 @@ namespace VisionClosed
             tlpAngle.AutoSize = true;
             tlpAngle.AutoSizeMode = System.Windows.Forms.AutoSizeMode.GrowAndShrink;
             tlpAngle.ColumnCount = 4;
-            tlpAngle.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 100F));
-            tlpAngle.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 150F));
-            tlpAngle.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 100F));
-            tlpAngle.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 150F));
+                        tlpAngle.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 110F));
+            tlpAngle.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 247F));
+            tlpAngle.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 110F));
+            tlpAngle.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 247F));
             tlpAngle.Controls.Add(chkAngle, 0, 0);
             tlpAngle.Controls.Add(lblAngDb, 0, 1);
             tlpAngle.Controls.Add(txtAngDb, 1, 1);
@@ -705,7 +728,7 @@ namespace VisionClosed
             lblAngDb.Dock = System.Windows.Forms.DockStyle.Fill;
             lblAngDb.Location = new System.Drawing.Point(3, 30);
             lblAngDb.Name = "lblAngDb";
-            lblAngDb.Size = new System.Drawing.Size(94, 36);
+            lblAngDb.Size = new System.Drawing.Size(104, 36);
             lblAngDb.TabIndex = 1;
             lblAngDb.Text = "角度死区";
             lblAngDb.TextAlign = System.Drawing.ContentAlignment.MiddleRight;
@@ -713,9 +736,9 @@ namespace VisionClosed
             // lblAngGain
             // 
             lblAngGain.Dock = System.Windows.Forms.DockStyle.Fill;
-            lblAngGain.Location = new System.Drawing.Point(253, 30);
+            lblAngGain.Location = new System.Drawing.Point(263, 30);
             lblAngGain.Name = "lblAngGain";
-            lblAngGain.Size = new System.Drawing.Size(94, 36);
+            lblAngGain.Size = new System.Drawing.Size(104, 36);
             lblAngGain.TabIndex = 3;
             lblAngGain.Text = "角度系数";
             lblAngGain.TextAlign = System.Drawing.ContentAlignment.MiddleRight;
@@ -725,7 +748,7 @@ namespace VisionClosed
             lblAngOff.Dock = System.Windows.Forms.DockStyle.Fill;
             lblAngOff.Location = new System.Drawing.Point(3, 66);
             lblAngOff.Name = "lblAngOff";
-            lblAngOff.Size = new System.Drawing.Size(94, 36);
+            lblAngOff.Size = new System.Drawing.Size(104, 36);
             lblAngOff.TabIndex = 5;
             lblAngOff.Text = "角度偏置";
             lblAngOff.TextAlign = System.Drawing.ContentAlignment.MiddleRight;
@@ -733,9 +756,9 @@ namespace VisionClosed
             // lblAngStep
             // 
             lblAngStep.Dock = System.Windows.Forms.DockStyle.Fill;
-            lblAngStep.Location = new System.Drawing.Point(253, 66);
+            lblAngStep.Location = new System.Drawing.Point(263, 66);
             lblAngStep.Name = "lblAngStep";
-            lblAngStep.Size = new System.Drawing.Size(94, 36);
+            lblAngStep.Size = new System.Drawing.Size(104, 36);
             lblAngStep.TabIndex = 7;
             lblAngStep.Text = "角度单步";
             lblAngStep.TextAlign = System.Drawing.ContentAlignment.MiddleRight;
@@ -840,7 +863,8 @@ namespace VisionClosed
         private System.Windows.Forms.GroupBox grpOutput;
         private System.Windows.Forms.TableLayoutPanel tlpOutput;
         private System.Windows.Forms.CheckBox chkSend;
-        private System.Windows.Forms.Label lblDeadband;
+        private System.Windows.Forms.Label lblDeadX;
+        private System.Windows.Forms.Label lblDeadY;
         private System.Windows.Forms.Label lblMaxStep;
         private System.Windows.Forms.Label lblGainX;
         private System.Windows.Forms.Label lblGainY;
@@ -848,7 +872,8 @@ namespace VisionClosed
         private System.Windows.Forms.Label lblOffY;
         private System.Windows.Forms.Label lblDir;
         private System.Windows.Forms.ComboBox cboDir;
-        private System.Windows.Forms.TextBox txtDeadband;
+        private System.Windows.Forms.TextBox txtDeadX;
+        private System.Windows.Forms.TextBox txtDeadY;
         private System.Windows.Forms.TextBox txtMaxStep;
         private System.Windows.Forms.TextBox txtGainX;
         private System.Windows.Forms.TextBox txtGainY;
