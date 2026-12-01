@@ -31,6 +31,8 @@ namespace VisionClosed
         private int _rxPackets;
         private int _rxNoProduct;
         private int _rxSentinel;            //无效值帧数：视觉没测到发 -999 / -999…（多个九）
+        private int _rxRejected;            //超拦截阈值被拦下的帧数（按点位各记一次）
+        private int _lastRejectLogTick;     //拦截日志限速（TickCount），防连续定位失败刷屏
         private int _lastSendFailLogTick;   //发送失败日志限速（TickCount），防连续失败刷屏
         private bool _robotHintShown;
         private int _lastNoProductLog;
@@ -374,6 +376,7 @@ namespace VisionClosed
             var pt = new Point2Df[PointCount];          //偏移值：原始值减基准（图表显示与补偿计算都用它）
             var angComp = new double[PointCount];       //角度补偿（与 X/Y 同批同方法算出；是否下发看「发送角度补偿」勾选）
             var angReady = new bool[PointCount];
+            var rejected = new bool[PointCount];        //超拦截阈值：本路本帧整路不接入计算
 
             for (int i = 0; i < PointCount; i++)
             {
@@ -384,6 +387,35 @@ namespace VisionClosed
                 float ry = i == 0 ? f.Y1 : f.Y2;
                 double baseOff = _pts[i].BaseOffset;
                 pt[i] = new Point2Df((float)(rx - baseOff), (float)(ry - baseOff));
+
+                // 拦截：X 或 Y 任一轴的偏移量绝对值超过本点位对应阈值，判为定位失败/野值，
+                // 本路本帧整体跳过。不进补偿窗口、不进角度批（该点位两批仍严格对齐）、
+                // 图表不打点、不计 OK/NG、ready 保持 false 使本路下发 0（另一路照常补）。
+                // 不写这里的数据永远污染不了均值/σ。
+                double rejX = _pts[i].Filter.RejectX;
+                double rejY = _pts[i].Filter.RejectY;
+                bool overX = rejX > 0 && Math.Abs(pt[i].x) > rejX;
+                bool overY = rejY > 0 && Math.Abs(pt[i].y) > rejY;
+                if (overX || overY)
+                {
+                    rejected[i] = true;
+                    _rxRejected++;
+                    if (txtLog != null && IsHandleCreated &&
+                        Environment.TickCount - _lastRejectLogTick >= 2000)
+                    {
+                        _lastRejectLogTick = Environment.TickCount;
+                        string x3 = pt[i].x.ToString("0.###"), y3 = pt[i].y.ToString("0.###");
+                        string why = overX && overY
+                            ? "X=" + x3 + ">" + rejX.ToString("0.###") + " 且 Y=" + y3 + ">" + rejY.ToString("0.###")
+                            : overX
+                                ? "X=" + x3 + ">" + rejX.ToString("0.###")
+                                : "Y=" + y3 + ">" + rejY.ToString("0.###");
+                        txtLog.LogMsg(_pts[i].PointName + " 偏移量超拦截阈值（" + why
+                                      + "），本帧该路不参与计算，累计 " + _rxRejected + " 帧",
+                                      Color.DarkOrange, false);
+                    }
+                    continue;
+                }
 
                 // 采样数量、基准、判定范围都是分点位的，各用各的
                 ready[i] = _pts[i].Filter.TryAdd(pt[i], _pts[i].Samples, out comp[i]);
@@ -405,17 +437,18 @@ namespace VisionClosed
 
             if (need0 || need1) SendComp(comp[0], need0, comp[1], need1);
 
-            LogCsv(f, pt, comp, ready, inRange);
+            LogCsv(f, pt, comp, ready, inRange, rejected);
 
             // 计数分点位各记各的：只按本点位弹窗里配的 X/Y 范围判（原始值落框内=OK、出框=NG）。
             // 报文标志 1/2 不参与判定（2026-11-18 用户口径：以本地范围为准）；标志 3（无产品）仍整帧丢弃。
             for (int i = 0; i < PointCount; i++)
             {
                 if (i == 1 && !f.HasPoint2) continue;
+                if (rejected[i]) continue;      //被拦截的帧不记 OK/NG，只记拦截次数
                 _pts[i].AddCount(inRange[i]);
             }
 
-            UpdateLabels(f, pt, comp, ready);
+            UpdateLabels(f, pt, comp, ready, rejected);
         }
 
         /// <summary>
@@ -487,18 +520,26 @@ namespace VisionClosed
 
         private string Format(float v) => v.ToString("F" + _sendDecimals, CultureInfo.InvariantCulture);
 
-        private void LogCsv(VisionFrame f, Point2Df[] pt, Point2Df[] comp, bool[] ready, bool[] inRange)
+        private void LogCsv(VisionFrame f, Point2Df[] pt, Point2Df[] comp, bool[] ready, bool[] inRange, bool[] rejected)
         {
             // 判定：只按各点位弹窗里配的 X/Y 范围本地判（出范围即 NG）。
             // 报文标志 1/2 不参与（2026-11-18 用户口径）；两点位都要求：任一路出范围整行记 NG；
             // 报文没带点位 2 时只看点位 1。
-            bool ok = inRange[0] && (!f.HasPoint2 || inRange[1]);
+            // 被拦截的点位本帧不参与判定（既不是 OK 也不是 NG），两路都被拦截时判定列留空。
+            bool judge1 = f.HasPoint2 && !rejected[1];
+            bool hasJudge = !rejected[0] || judge1;
+            bool ok = (rejected[0] || inRange[0]) && (!judge1 || inRange[1]);
+
+            string rejectText = "";
+            if (rejected[0]) rejectText = "P1";
+            if (f.HasPoint2 && rejected[1]) rejectText = rejectText.Length == 0 ? "P2" : rejectText + "+P2";
 
             bool has2 = f.HasPoint2 && ready[1];
 
             _csvLogger.Log(new CsvRow
             {
-                // X/Y 列记「减基准后的偏差值」（补偿计算用的就是它）；补偿列同域
+                // X/Y 列记「减基准后的偏差值」（补偿计算用的就是它）；补偿列同域。
+                // 被拦截的帧也照记实际偏差，方便现场看「多大值被拦下来了」。
                 X1 = pt[0].x,
                 Y1 = pt[0].y,
                 A1 = f.A1,
@@ -506,7 +547,9 @@ namespace VisionClosed
                 Y2 = f.HasPoint2 ? pt[1].y : 0f,
                 A2 = f.HasPoint2 ? f.A2 : 0f,
                 HasPoint2 = f.HasPoint2,
+                HasJudge = hasJudge,
                 Ok = ok,
+                Reject = rejectText,
                 HasComp1 = ready[0],
                 CompX1 = comp[0].x,
                 CompY1 = comp[0].y,
@@ -526,7 +569,7 @@ namespace VisionClosed
             }
         }
 
-        private void UpdateLabels(VisionFrame f, Point2Df[] pt, Point2Df[] comp, bool[] ready)
+        private void UpdateLabels(VisionFrame f, Point2Df[] pt, Point2Df[] comp, bool[] ready, bool[] rejected)
         {
             int now = Environment.TickCount;
             if (unchecked(now - _lastUiTick) < UiIntervalMs) return;
@@ -534,7 +577,8 @@ namespace VisionClosed
 
             for (int i = 0; i < PointCount; i++)
             {
-                bool has = i == 0 || f.HasPoint2;
+                // 被拦截的点位不刷新状态头，保留上一帧的正常值，避免把巨值摆到台面上
+                bool has = (i == 0 || f.HasPoint2) && !rejected[i];
                 _pts[i].ShowValues(pt[i].x, pt[i].y, comp[i], ready[i],
                                    _pts[i].Filter.Pending, _pts[i].Samples,
                                    _pts[i].Filter.LastSuppressed, _pts[i].Filter.LastInDeadband,

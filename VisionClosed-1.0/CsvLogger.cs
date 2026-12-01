@@ -17,7 +17,9 @@ namespace VisionClosed
         public float Y2;            //点位 2 原始 Y
         public float A2;            //报文角度 2
         public bool HasPoint2;      //报文里有没有点位 2
+        public bool HasJudge;       //本帧有没有可判定的点位（两路都被拦截时为 false，判定列留空）
         public bool Ok;             //最终判定：只按各点位 X/Y 范围本地判（出框 NG），报文标志 1/2 不参与
+        public string Reject;       //被拦截的点位："" / "P1" / "P2" / "P1+P2"（偏移量超拦截阈值）
 
         public bool HasComp1;       //点位 1 本帧是否算出补偿（窗口攒满才有）
         public float CompX1;        //点位 1 补偿 X
@@ -39,7 +41,7 @@ namespace VisionClosed
         private const int FlushEvery = 50;    //高帧率时攒够这么多行刷一次盘，别每帧都卡 UI 线程
 
         private const string Header =
-            "时间戳,X1,Y1,角度1,X2,Y2,角度2,判定,补偿X1,补偿Y1,补偿X2,补偿Y2,补偿方法1,补偿方法2";
+            "时间戳,X1,Y1,角度1,X2,Y2,角度2,判定,补偿X1,补偿Y1,补偿X2,补偿Y2,补偿方法1,补偿方法2,拦截";
 
         private StreamWriter _writer;
         private readonly object _lock = new object();
@@ -159,6 +161,7 @@ namespace VisionClosed
                     string cy2 = row.HasComp2 ? row.CompY2.ToString("F3", inv) : "";
                     string m1 = (row.Method1 ?? "").Replace(',', ' ');
                     string m2 = (row.Method2 ?? "").Replace(',', ' ');
+                    string judge = row.HasJudge ? (row.Ok ? "OK" : "NG") : "";
 
                     _writer.WriteLine(string.Join(",",
                         now.ToString("yyyy-MM-dd HH:mm:ss.fff"),
@@ -166,9 +169,10 @@ namespace VisionClosed
                         row.Y1.ToString("F3", inv),
                         row.A1.ToString("F3", inv),
                         x2, y2, a2,
-                        row.Ok ? "OK" : "NG",
+                        judge,
                         cx1, cy1, cx2, cy2,
-                        m1, m2));
+                        m1, m2,
+                        row.Reject ?? ""));
 
                     // 高帧率按行数攒批、低帧率按时间兜底，两头都不卡 UI 线程也不长时间看不到数据
                     if (++_pending >= FlushEvery || (now - _lastFlush).TotalSeconds >= 1)

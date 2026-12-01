@@ -43,6 +43,8 @@ namespace VisionClosed
             txtXhi.Text = _panel.XUpper.ToString("0.###");
             txtYlo.Text = _panel.YLower.ToString("0.###");
             txtYhi.Text = _panel.YUpper.ToString("0.###");
+            txtRejX.Text = _panel.Filter.RejectX.ToString("0.###");
+            txtRejY.Text = _panel.Filter.RejectY.ToString("0.###");
 
             cboMethod.SelectedIndex = (int)_panel.Filter.Method;   //选择变化会触发 UpdateMethodParamUi
 
@@ -133,6 +135,24 @@ namespace VisionClosed
                 Warn("单步限幅", txtMaxStep.Text); return;
             }
 
+            // 偏移量拦截阈值：X、Y 各一个，0 = 该轴不拦截；负数没有物理意义，直接挡住
+            double rejX, rejY;
+            if (!NumParse.TryBox(txtRejX, out rejX))
+            {
+                Warn("拦截阈值 X", txtRejX.Text); return;
+            }
+            if (!NumParse.TryBox(txtRejY, out rejY))
+            {
+                Warn("拦截阈值 Y", txtRejY.Text); return;
+            }
+            if (rejX < 0 || rejY < 0)
+            {
+                MessageBox.Show("「拦截阈值」不能是负数：X=\"" + txtRejX.Text + "\"  Y=\"" + txtRejY.Text
+                                + "\"\r\n填 0 表示该轴不拦截。",
+                                "提示", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
             // 角度补偿通道：发送开关 + 角度自己的参数
             double angDb, angGain, angOff, angStep;
             if (!NumParse.TryBox(txtAngDb, out angDb))
@@ -171,6 +191,7 @@ namespace VisionClosed
                                      deadX, deadY, gx, gy, ox, oy, maxStep,
                                      cboDir.SelectedIndex == 1);
             _panel.ApplyDialogAngle(chkAngle.Checked, angDb, angGain, angOff, angStep);
+            _panel.ApplyDialogReject(rejX, rejY);
             DialogResult = DialogResult.OK;
         }
 

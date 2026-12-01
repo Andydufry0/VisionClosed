@@ -69,6 +69,14 @@ namespace VisionClosed
         /// <summary>单步上限：单次补偿向量的模长上限，防止一次补过冲。0 = 不限</summary>
         public double MaxStep;
 
+        /// <summary>
+        /// 拦截阈值（mm，X/Y 各一个）：偏移量绝对值超过本轴阈值，判定为定位失败/野值，
+        /// 该帧本点位整路不接入计算（不进窗口、不打点、不计 OK/NG、本路下发 0）。
+        /// 任一轴超出即整点拦截；某轴填 0 = 该轴不拦截。
+        /// </summary>
+        public double RejectX;
+        public double RejectY;
+
         /// <summary>附加偏置：限幅之后直接加到下发值上的固定修正，用来消除标定残留的零点偏差。不受单步限幅约束</summary>
         public double OffsetX;
         public double OffsetY;

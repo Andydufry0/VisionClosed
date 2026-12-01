@@ -328,6 +328,16 @@ namespace VisionClosed
         }
 
         /// <summary>
+        /// 参数设置弹窗确定后写入本点位的偏移量拦截阈值（X、Y 各一个，填 0 = 该轴不拦截）。
+        /// 任一轴超阈值，该帧在该点位整路不接入计算，见 MainForm.FeedFrameCore。
+        /// </summary>
+        public void ApplyDialogReject(double rejectX, double rejectY)
+        {
+            Filter.RejectX = Clamp(rejectX, 0, 10000);
+            Filter.RejectY = Clamp(rejectY, 0, 10000);
+        }
+
+        /// <summary>
         /// 参数设置弹窗确定后写入角度补偿通道：发送开关 + 角度自己的死区/系数/偏置/单步限幅。
         /// 角度参数与 X/Y 出口参数完全独立；改参数不清半批（角度窗口由判定联动自然过滤）。
         /// </summary>
@@ -509,6 +519,14 @@ namespace VisionClosed
             if (NumParse.FromDict(kv, Prefix + "偏置Y", out d)) Filter.OffsetY = Clamp(d, -10000, 10000);
             if (NumParse.FromDict(kv, Prefix + "单步限幅", out d)) Filter.MaxStep = Clamp(d, 0, 10000);
 
+            // 偏移量拦截阈值（X、Y 各一个，0 = 该轴不拦截）；旧 ini 只有单值「拦截阈值」就铺给两轴
+            double rejLegacy = 0;
+            bool rejHasLegacy = NumParse.FromDict(kv, Prefix + "拦截阈值", out rejLegacy);
+            Filter.RejectX = NumParse.FromDict(kv, Prefix + "拦截阈值X", out d) ? Clamp(d, 0, 10000)
+                           : (rejHasLegacy ? Clamp(rejLegacy, 0, 10000) : Filter.RejectX);
+            Filter.RejectY = NumParse.FromDict(kv, Prefix + "拦截阈值Y", out d) ? Clamp(d, 0, 10000)
+                           : (rejHasLegacy ? Clamp(rejLegacy, 0, 10000) : Filter.RejectY);
+
             // 角度通道独立参数（不勾「发送角度」时算出来的角度补偿也不下发）
             if (NumParse.FromDict(kv, Prefix + "角度死区", out d)) Filter.AngleDeadband = Clamp(d, 0, 10000);
             if (NumParse.FromDict(kv, Prefix + "角度系数", out d)) Filter.AngleGain = Clamp(d, 0.2, 1.0);
@@ -563,6 +581,9 @@ namespace VisionClosed
             kv[Prefix + "偏置X"] = Filter.OffsetX.ToString("0.###");
             kv[Prefix + "偏置Y"] = Filter.OffsetY.ToString("0.###");
             kv[Prefix + "单步限幅"] = Filter.MaxStep.ToString("0.###");
+            kv.Remove(Prefix + "拦截阈值");                      // 单值版（刚加过一版），不再写
+            kv[Prefix + "拦截阈值X"] = Filter.RejectX.ToString("0.###");
+            kv[Prefix + "拦截阈值Y"] = Filter.RejectY.ToString("0.###");
             kv[Prefix + "发送补偿"] = _sendEnabled ? "1" : "0";
             kv[Prefix + "方向"] = _invert ? "1" : "0";
             kv[Prefix + "发送角度"] = _sendAngleEnabled ? "1" : "0";

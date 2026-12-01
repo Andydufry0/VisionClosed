@@ -33,6 +33,8 @@ namespace VisionClosed
             txtYlo = new System.Windows.Forms.TextBox();
             txtYhi = new System.Windows.Forms.TextBox();
             txtSamples = new System.Windows.Forms.TextBox();
+            txtRejX = new System.Windows.Forms.TextBox();
+            txtRejY = new System.Windows.Forms.TextBox();
             chkSend = new System.Windows.Forms.CheckBox();
             txtDeadX = new System.Windows.Forms.TextBox();
             txtDeadY = new System.Windows.Forms.TextBox();
@@ -64,6 +66,8 @@ namespace VisionClosed
             lblYlo = new System.Windows.Forms.Label();
             lblYhi = new System.Windows.Forms.Label();
             lblSamples = new System.Windows.Forms.Label();
+            lblRejX = new System.Windows.Forms.Label();
+            lblRejY = new System.Windows.Forms.Label();
             grpOutput = new System.Windows.Forms.GroupBox();
             tlpOutput = new System.Windows.Forms.TableLayoutPanel();
             lblDeadX = new System.Windows.Forms.Label();
@@ -176,6 +180,46 @@ namespace VisionClosed
             txtSamples.TabIndex = 13;
             txtSamples.TextAlign = System.Windows.Forms.HorizontalAlignment.Center;
             tip.SetToolTip(txtSamples, "攒够这么多帧算一次补偿并下发");
+            // 
+            // lblRejX
+            // 
+            lblRejX.Dock = System.Windows.Forms.DockStyle.Fill;
+            lblRejX.Location = new System.Drawing.Point(3, 144);
+            lblRejX.Name = "lblRejX";
+            lblRejX.Size = new System.Drawing.Size(104, 36);
+            lblRejX.TabIndex = 14;
+            lblRejX.Text = "拦截阈值 X";
+            lblRejX.TextAlign = System.Drawing.ContentAlignment.MiddleRight;
+            // 
+            // txtRejX
+            // 
+            txtRejX.Dock = System.Windows.Forms.DockStyle.Fill;
+            txtRejX.Location = new System.Drawing.Point(113, 147);
+            txtRejX.Name = "txtRejX";
+            txtRejX.Size = new System.Drawing.Size(241, 30);
+            txtRejX.TabIndex = 15;
+            txtRejX.TextAlign = System.Windows.Forms.HorizontalAlignment.Center;
+            tip.SetToolTip(txtRejX, "X 偏移绝对值超过它就整点拦截（该帧本点位不参与计算）。0 = X 不拦截");
+            // 
+            // lblRejY
+            // 
+            lblRejY.Dock = System.Windows.Forms.DockStyle.Fill;
+            lblRejY.Location = new System.Drawing.Point(263, 144);
+            lblRejY.Name = "lblRejY";
+            lblRejY.Size = new System.Drawing.Size(104, 36);
+            lblRejY.TabIndex = 16;
+            lblRejY.Text = "拦截阈值 Y";
+            lblRejY.TextAlign = System.Drawing.ContentAlignment.MiddleRight;
+            // 
+            // txtRejY
+            // 
+            txtRejY.Dock = System.Windows.Forms.DockStyle.Fill;
+            txtRejY.Location = new System.Drawing.Point(470, 147);
+            txtRejY.Name = "txtRejY";
+            txtRejY.Size = new System.Drawing.Size(241, 30);
+            txtRejY.TabIndex = 17;
+            txtRejY.TextAlign = System.Windows.Forms.HorizontalAlignment.Center;
+            tip.SetToolTip(txtRejY, "Y 偏移绝对值超过它就整点拦截（该帧本点位不参与计算）。0 = Y 不拦截");
             // 
             // chkSend
             // 
@@ -470,15 +514,20 @@ namespace VisionClosed
             tlpJudge.Controls.Add(txtYhi, 3, 2);
             tlpJudge.Controls.Add(lblSamples, 0, 3);
             tlpJudge.Controls.Add(txtSamples, 1, 3);
+            tlpJudge.Controls.Add(lblRejX, 0, 4);
+            tlpJudge.Controls.Add(txtRejX, 1, 4);
+            tlpJudge.Controls.Add(lblRejY, 2, 4);
+            tlpJudge.Controls.Add(txtRejY, 3, 4);
             tlpJudge.Dock = System.Windows.Forms.DockStyle.Top;
             tlpJudge.Location = new System.Drawing.Point(3, 26);
             tlpJudge.Name = "tlpJudge";
-            tlpJudge.RowCount = 4;
+            tlpJudge.RowCount = 5;
             tlpJudge.RowStyles.Add(new System.Windows.Forms.RowStyle());
             tlpJudge.RowStyles.Add(new System.Windows.Forms.RowStyle());
             tlpJudge.RowStyles.Add(new System.Windows.Forms.RowStyle());
             tlpJudge.RowStyles.Add(new System.Windows.Forms.RowStyle());
-            tlpJudge.Size = new System.Drawing.Size(714, 144);
+            tlpJudge.RowStyles.Add(new System.Windows.Forms.RowStyle());
+            tlpJudge.Size = new System.Drawing.Size(714, 180);
             tlpJudge.TabIndex = 0;
             // 
             // lblBase
@@ -800,7 +849,7 @@ namespace VisionClosed
             AutoScaleMode = System.Windows.Forms.AutoScaleMode.None;
             BackColor = System.Drawing.Color.White;
             CancelButton = btnCancel;
-            ClientSize = new System.Drawing.Size(756, 760);   //内容自然高 + 余量：按钮行收紧后不再有下方大空白
+            ClientSize = new System.Drawing.Size(756, 800);   //内容自然高 + 余量：加「拦截阈值 X/Y」一行后 +40
             Controls.Add(tlpRoot);
             FormBorderStyle = System.Windows.Forms.FormBorderStyle.FixedDialog;
             MaximizeBox = false;
@@ -853,6 +902,10 @@ namespace VisionClosed
         private System.Windows.Forms.Label lblYlo;
         private System.Windows.Forms.Label lblYhi;
         private System.Windows.Forms.Label lblSamples;
+        private System.Windows.Forms.Label lblRejX;
+        private System.Windows.Forms.Label lblRejY;
+        private System.Windows.Forms.TextBox txtRejX;
+        private System.Windows.Forms.TextBox txtRejY;
         private System.Windows.Forms.TextBox txtBase;
         private System.Windows.Forms.TextBox txtRange;
         private System.Windows.Forms.TextBox txtXlo;
