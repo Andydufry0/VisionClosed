@@ -27,6 +27,7 @@ namespace VisionClosed
             chkStrict.CheckedChanged += delegate { UpdatePreview(); };
             txtSample.TextChanged += delegate { UpdatePreview(); };
             btnDefault.Click += delegate { UseDefaults(); };
+            btnOk.Click += delegate { CommitAndClose(); };
         }
 
         /// <summary>数据前缀，数值前面固定出现的字样，没有就空</summary>
@@ -41,13 +42,22 @@ namespace VisionClosed
         /// <summary>严格模式：格式不符判失败，不自动兜底</summary>
         public bool Strict { get { return chkStrict.Checked; } }
 
+        /// <summary>下发小数位（0~6 的整数字符串）</summary>
+        public string SendDecimalsText { get { return txtDecimals.Text; } }
+
+        /// <summary>下发结束符（下拉里显示的那种文本，交给 ParseFormat.Decode 还原）</summary>
+        public string SendEnderText { get { return cboEnder.Text; } }
+
         /// <summary>打开前把当前生效的格式灌进来</summary>
-        public void SetValues(string prefix, string sep, string suffix, bool strict)
+        public void SetValues(string prefix, string sep, string suffix, bool strict,
+                              string sendDecimals, string sendEnder)
         {
             txtPrefix.Text = prefix ?? "";
             cboSep.Text = string.IsNullOrEmpty(sep) ? "（无）" : sep;
             cboSuffix.Text = string.IsNullOrEmpty(suffix) ? "（无）" : suffix;
             chkStrict.Checked = strict;
+            txtDecimals.Text = string.IsNullOrEmpty(sendDecimals) ? "3" : sendDecimals;
+            cboEnder.Text = string.IsNullOrEmpty(sendEnder) ? ";" : sendEnder;
             UpdatePreview();
         }
 
@@ -57,8 +67,23 @@ namespace VisionClosed
             cboSep.Text = ",";
             cboSuffix.Text = "\\r\\n";
             chkStrict.Checked = false;
+            txtDecimals.Text = "3";
+            cboEnder.Text = ";";
             txtSample.Text = "1.234,5.678,0,2.345,6.789,0,1;";
             UpdatePreview();
+        }
+
+        /// <summary>点「确定」：先校验下发小数位，合法才关弹窗提交</summary>
+        private void CommitAndClose()
+        {
+            int d;
+            if (!int.TryParse(txtDecimals.Text.Trim(), out d) || d < 0 || d > 6)
+            {
+                MessageBox.Show("「下发小数位」必须是 0~6 的整数：\"" + txtDecimals.Text + "\"",
+                                "提示", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+            DialogResult = DialogResult.OK;   //关弹窗，值由主窗体读取
         }
 
         // ─────────────────────────── 试解析 ───────────────────────────

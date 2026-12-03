@@ -35,7 +35,11 @@ namespace VisionClosed
 
             string[] lines;
             try { lines = File.ReadAllLines(path); }   //默认会识别并吃掉 BOM
-            catch { return kv; }
+            catch (Exception ex)
+            {
+                ErrorLog.RecordLite("ParamFile.ReadSection", ex.Message);
+                return kv;
+            }
             if (lines == null || lines.Length == 0) return kv;
 
             bool inSection = false;
@@ -121,11 +125,12 @@ namespace VisionClosed
                         //旧文件留成 config.ini.bak，读坏了还能回退
                         File.Replace(tmp, Path, Path + ".bak", true);
                     }
-                    catch (IOException)
+                    catch (IOException ex)
                     {
+                        ErrorLog.RecordLite("ParamFile.Save.Replace", ex.Message);
                         //Replace 在个别文件系统/被杀毒占用时会失败，退化成覆盖（仍比直接写安全：tmp 已落盘）
                         File.Copy(tmp, Path, true);
-                        try { File.Delete(tmp); } catch { }
+                        try { File.Delete(tmp); } catch (Exception ex2) { ErrorLog.RecordLite("ParamFile.Save.DeleteTmp", ex2.Message); }
                     }
                 }
                 else
@@ -134,9 +139,10 @@ namespace VisionClosed
                 }
                 return true;
             }
-            catch
+            catch (Exception ex)
             {
-                try { if (File.Exists(Path + ".tmp")) File.Delete(Path + ".tmp"); } catch { }
+                ErrorLog.Record("ParamFile.Save", ex);
+                try { if (File.Exists(Path + ".tmp")) File.Delete(Path + ".tmp"); } catch (Exception ex2) { ErrorLog.RecordLite("ParamFile.Save.Cleanup", ex2.Message); }
                 return false;
             }
         }

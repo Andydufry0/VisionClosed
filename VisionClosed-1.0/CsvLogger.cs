@@ -65,7 +65,11 @@ namespace VisionClosed
                 var d = new DriveInfo(root);
                 return d.AvailableFreeSpace / (1024 * 1024);
             }
-            catch { return -1; }
+            catch (Exception ex)
+            {
+                ErrorLog.Record("CsvLogger.FreeSpaceMB", ex);
+                return -1;
+            }
         }
 
         /// <summary>
@@ -92,10 +96,16 @@ namespace VisionClosed
                         File.Delete(f);
                         n++;
                     }
-                    catch { }   //被 Excel 占着就跳过，下次再说
+                    catch (Exception ex)
+                    {
+                        ErrorLog.RecordLite("CsvLogger.PurgeOldLogs.Delete", ex.Message);
+                    }   //被 Excel 占着就跳过，下次再说
                 }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                ErrorLog.Record("CsvLogger.PurgeOldLogs", ex);
+            }
             return n;
         }
 
@@ -193,8 +203,8 @@ namespace VisionClosed
         /// <summary>出错时关掉写入器，自身绝不再抛（Stop 也会走这里）</summary>
         private void SafeClose()
         {
-            try { if (_writer != null) _writer.Flush(); } catch { }
-            try { if (_writer != null) _writer.Dispose(); } catch { }
+            try { if (_writer != null) _writer.Flush(); } catch (Exception ex) { ErrorLog.RecordLite("CsvLogger.SafeClose.Flush", ex.Message); }
+            try { if (_writer != null) _writer.Dispose(); } catch (Exception ex) { ErrorLog.RecordLite("CsvLogger.SafeClose.Dispose", ex.Message); }
             _writer = null;
             _pending = 0;
             IsLogging = false;
@@ -230,8 +240,9 @@ namespace VisionClosed
                     return line.TrimStart('\uFEFF').Trim();
                 }
             }
-            catch
+            catch (Exception ex)
             {
+                ErrorLog.RecordLite("CsvLogger.ReadFirstLine", ex.Message);
                 return null;
             }
         }
@@ -251,8 +262,9 @@ namespace VisionClosed
                     File.Move(path, candidate);
                     return candidate;
                 }
-                catch
+                catch (Exception ex)
                 {
+                    ErrorLog.RecordLite("CsvLogger.RotateLegacy", ex.Message);
                     return null;
                 }
             }

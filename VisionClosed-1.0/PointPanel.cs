@@ -48,12 +48,12 @@ namespace VisionClosed
         /// <summary>面板名，例如「点位 1」</summary>
         public readonly string PointName;
 
-        private readonly OffsetChart _big;
+        private OffsetChart _big;
         private readonly OffsetChart[] _small = new OffsetChart[PreviewCount];
         private readonly ToolTip _tip = new ToolTip();
 
-        private readonly Label _lblXy;
-        private readonly Label _lblComp;
+        private Label _lblXy;
+        private Label _lblComp;
 
         private Label _lblOk, _lblNg, _lblTotal;
 
@@ -106,6 +106,36 @@ namespace VisionClosed
             BackColor = Color.White;
             Padding = new Padding(0);
 
+            CreateStatusLabels(accent);
+            var header = CreateHeaderPanel(accent, accentLight);
+            _big = CreateBigChart();
+            var tlpSmall = CreateSmallCharts();
+            var tlpBase = BuildCountsRow();
+
+            var root = new TableLayoutPanel
+            {
+                ColumnCount = 1,
+                RowCount = 4,
+                Dock = DockStyle.Fill,
+                Margin = new Padding(0)
+            };
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 28F));
+            root.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 132F));
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 42F));
+            root.Controls.Add(header, 0, 0);
+            root.Controls.Add(_big, 0, 1);
+            root.Controls.Add(tlpSmall, 0, 2);
+            root.Controls.Add(tlpBase, 0, 3);
+
+            Controls.Add(root);
+            _big.HintText = ModeBrief[0];
+            SyncRangeBox();
+            _loading = false;
+        }
+
+        private void CreateStatusLabels(Color accent)
+        {
             _lblXy = new Label
             {
                 AutoSize = false,
@@ -126,10 +156,10 @@ namespace VisionClosed
                 Font = new Font("Microsoft YaHei UI", 9F, FontStyle.Regular),
                 Margin = new Padding(4, 0, 4, 0)
             };
+        }
 
-
-
-
+        private TableLayoutPanel CreateHeaderPanel(Color accent, Color accentLight)
+        {
             var header = new TableLayoutPanel
             {
                 ColumnCount = 3,
@@ -147,7 +177,7 @@ namespace VisionClosed
             {
                 AutoSize = false,
                 Dock = DockStyle.Fill,
-                Text = pointName,
+                Text = PointName,
                 TextAlign = ContentAlignment.MiddleLeft,
                 ForeColor = accent,
                 Font = new Font("Microsoft YaHei UI", 10F, FontStyle.Bold),
@@ -157,7 +187,12 @@ namespace VisionClosed
             header.Controls.Add(_lblXy, 1, 0);
             header.Controls.Add(_lblComp, 2, 0);
 
-            _big = new OffsetChart
+            return header;
+        }
+
+        private OffsetChart CreateBigChart()
+        {
+            return new OffsetChart
             {
                 Dock = DockStyle.Fill,
                 BackColor = Color.White,
@@ -168,7 +203,10 @@ namespace VisionClosed
                 Mode = ChartMode.Scatter,
                 Margin = new Padding(2, 2, 2, 2)
             };
+        }
 
+        private TableLayoutPanel CreateSmallCharts()
+        {
             var tlpSmall = new TableLayoutPanel
             {
                 ColumnCount = PreviewCount,
@@ -192,7 +230,7 @@ namespace VisionClosed
                     Cursor = Cursors.Hand,
                     DataSource = Data,
                     DisplayRange = 100D,
-                        Mode = SmallModes[i],
+                    Mode = SmallModes[i],
                     Picked = i == 0,
                     Margin = new Padding(2)
                 };
@@ -201,28 +239,7 @@ namespace VisionClosed
                 tlpSmall.Controls.Add(c, i, 0);
             }
 
-            TableLayoutPanel tlpBase = BuildCountsRow();
-
-            var root = new TableLayoutPanel
-            {
-                ColumnCount = 1,
-                RowCount = 4,
-                Dock = DockStyle.Fill,
-                Margin = new Padding(0)
-            };
-            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 28F));
-            root.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
-            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 132F));
-            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 42F));
-            root.Controls.Add(header, 0, 0);
-            root.Controls.Add(_big, 0, 1);
-            root.Controls.Add(tlpSmall, 0, 2);
-            root.Controls.Add(tlpBase, 0, 3);
-
-            Controls.Add(root);
-            _big.HintText = ModeBrief[0];
-            SyncRangeBox();          //把默认基准/范围同步成图表公差框
-            _loading = false;
+            return tlpSmall;
         }
 
         /// <summary>
@@ -301,7 +318,7 @@ namespace VisionClosed
                                       double deadbandX, double deadbandY, double gainX, double gainY,
                                       double offsetX, double offsetY, double maxStep, bool invert)
         {
-            SetDisplayRange(Clamp(range, 0.1, 10000));
+            SetDisplayRange(Clamp(range, 0.1, AppConstants.MaxParameterValue));
 
             samples = (int)Clamp(samples, 2, 20000);
             if (samples != Samples)
@@ -311,13 +328,13 @@ namespace VisionClosed
             }
 
             _sendEnabled = send;
-            Filter.DeadbandX = Clamp(deadbandX, 0, 10000);
-            Filter.DeadbandY = Clamp(deadbandY, 0, 10000);
+            Filter.DeadbandX = Clamp(deadbandX, 0, AppConstants.MaxParameterValue);
+            Filter.DeadbandY = Clamp(deadbandY, 0, AppConstants.MaxParameterValue);
             Filter.GainX = Clamp(gainX, 0.2, 1.0);
             Filter.GainY = Clamp(gainY, 0.2, 1.0);
-            Filter.OffsetX = Clamp(offsetX, -10000, 10000);
-            Filter.OffsetY = Clamp(offsetY, -10000, 10000);
-            Filter.MaxStep = Clamp(maxStep, 0, 10000);
+            Filter.OffsetX = Clamp(offsetX, -AppConstants.MaxParameterValue, AppConstants.MaxParameterValue);
+            Filter.OffsetY = Clamp(offsetY, -AppConstants.MaxParameterValue, AppConstants.MaxParameterValue);
+            Filter.MaxStep = Clamp(maxStep, 0, AppConstants.MaxParameterValue);
             Filter.Invert = invert;
             _invert = invert;
 
@@ -333,22 +350,23 @@ namespace VisionClosed
         /// </summary>
         public void ApplyDialogReject(double rejectX, double rejectY)
         {
-            Filter.RejectX = Clamp(rejectX, 0, 10000);
-            Filter.RejectY = Clamp(rejectY, 0, 10000);
+            Filter.RejectX = Clamp(rejectX, 0, AppConstants.MaxParameterValue);
+            Filter.RejectY = Clamp(rejectY, 0, AppConstants.MaxParameterValue);
         }
 
         /// <summary>
-        /// 参数设置弹窗确定后写入角度补偿通道：发送开关 + 角度自己的死区/系数/偏置/单步限幅。
+        /// 参数设置弹窗确定后写入角度补偿通道：发送开关 + 角度自己的不补偿区/系数/偏置/单步限幅/拦截阈值。
         /// 角度参数与 X/Y 出口参数完全独立；改参数不清半批（角度窗口由判定联动自然过滤）。
         /// </summary>
         public void ApplyDialogAngle(bool sendAngle, double deadband, double gain,
-                                     double offset, double maxStep)
+                                     double offset, double maxStep, double reject)
         {
             _sendAngleEnabled = sendAngle;
-            Filter.AngleDeadband = Clamp(deadband, 0, 10000);
+            Filter.AngleDeadband = Clamp(deadband, 0, AppConstants.MaxParameterValue);
             Filter.AngleGain = Clamp(gain, 0.2, 1.0);
-            Filter.AngleOffset = Clamp(offset, -10000, 10000);
-            Filter.AngleMaxStep = Clamp(maxStep, 0, 10000);
+            Filter.AngleOffset = Clamp(offset, -AppConstants.MaxParameterValue, AppConstants.MaxParameterValue);
+            Filter.AngleMaxStep = Clamp(maxStep, 0, AppConstants.MaxParameterValue);
+            Filter.AngleReject = Clamp(reject, 0, AppConstants.MaxParameterValue);
         }
 
         /// <summary>
@@ -359,7 +377,7 @@ namespace VisionClosed
             if (method != Filter.Method) Filter.Reset();
             Filter.Method = method;
             Filter.SmoothAlpha = Clamp(alpha, 0.1, 1.0);
-            Filter.LimitRadius = Clamp(limitRadius, 1, 10000);
+            Filter.LimitRadius = Clamp(limitRadius, 1, AppConstants.MaxParameterValue);
         }
 
         /// <summary>本地判定：相机原始值落在 X/Y 范围内才算 OK（基准与范围都是分点位参数）</summary>
@@ -371,7 +389,7 @@ namespace VisionClosed
         /// <summary>参数弹窗确定后写入基准值与判定范围（原始值域），并同步图表公差框</summary>
         public void ApplyDialogRange(double baseOff, double xlo, double xhi, double ylo, double yhi)
         {
-            BaseOffset = Clamp(baseOff, -10000, 10000);
+            BaseOffset = Clamp(baseOff, -AppConstants.MaxParameterValue, AppConstants.MaxParameterValue);
             if (xlo > xhi) { double t = xlo; xlo = xhi; xhi = t; }
             if (ylo > yhi) { double t = ylo; ylo = yhi; yhi = t; }
             XLower = xlo; XUpper = xhi; YLower = ylo; YUpper = yhi;
@@ -459,11 +477,11 @@ namespace VisionClosed
             if (!hasComp)
                 _lblComp.Text = "补偿: 采集中 " + pending + "/" + samples;
             else if (suppressed)
-                _lblComp.Text = "补偿: 全越限保持 (" + comp.x.ToString("F3") + ", " + comp.y.ToString("F3") + ")";
+                _lblComp.Text = "补偿: 全越限保持 (" + comp.X.ToString("F3") + ", " + comp.Y.ToString("F3") + ")";
             else if (deadband)
                 _lblComp.Text = "补偿: 死区内不修正";
             else
-                _lblComp.Text = "补偿: (" + comp.x.ToString("F3") + ", " + comp.y.ToString("F3") + ")";
+                _lblComp.Text = "补偿: (" + comp.X.ToString("F3") + ", " + comp.Y.ToString("F3") + ")";
         }
 
         public void ClearAll()
@@ -492,10 +510,10 @@ namespace VisionClosed
             int n, c;
             string v;
 
-            if (NumParse.FromDict(kv, Prefix + "显示范围", out d)) SetDisplayRange(Clamp(d, 0.1, 10000));
+            if (NumParse.FromDict(kv, Prefix + "显示范围", out d)) SetDisplayRange(Clamp(d, 0.1, AppConstants.MaxParameterValue));
 
             // 基准值与判定范围：相机原始值减基准才是偏移；OK/NG 按原始值落 X/Y 范围
-            if (NumParse.FromDict(kv, Prefix + "基准值", out d)) BaseOffset = Clamp(d, -10000, 10000);
+            if (NumParse.FromDict(kv, Prefix + "基准值", out d)) BaseOffset = Clamp(d, -AppConstants.MaxParameterValue, AppConstants.MaxParameterValue);
             if (NumParse.FromDict(kv, Prefix + "X下限", out d)) XLower = d;
             if (NumParse.FromDict(kv, Prefix + "X上限", out d)) XUpper = d;
             if (NumParse.FromDict(kv, Prefix + "Y下限", out d)) YLower = d;
@@ -509,29 +527,30 @@ namespace VisionClosed
             // 死区按轴拆开（旧版是单值「死区」，读不到新键就沿用它兜底）
             double dbLegacy = 0;
             bool dbHasLegacy = NumParse.FromDict(kv, Prefix + "死区", out dbLegacy);
-            Filter.DeadbandX = NumParse.FromDict(kv, Prefix + "死区X", out d) ? Clamp(d, 0, 10000)
-                             : (dbHasLegacy ? Clamp(dbLegacy, 0, 10000) : Filter.DeadbandX);
-            Filter.DeadbandY = NumParse.FromDict(kv, Prefix + "死区Y", out d) ? Clamp(d, 0, 10000)
-                             : (dbHasLegacy ? Clamp(dbLegacy, 0, 10000) : Filter.DeadbandY);
+            Filter.DeadbandX = NumParse.FromDict(kv, Prefix + "死区X", out d) ? Clamp(d, 0, AppConstants.MaxParameterValue)
+                             : (dbHasLegacy ? Clamp(dbLegacy, 0, AppConstants.MaxParameterValue) : Filter.DeadbandX);
+            Filter.DeadbandY = NumParse.FromDict(kv, Prefix + "死区Y", out d) ? Clamp(d, 0, AppConstants.MaxParameterValue)
+                             : (dbHasLegacy ? Clamp(dbLegacy, 0, AppConstants.MaxParameterValue) : Filter.DeadbandY);
             if (NumParse.FromDict(kv, Prefix + "系数X", out d)) Filter.GainX = Clamp(d, 0.2, 1.0);
             if (NumParse.FromDict(kv, Prefix + "系数Y", out d)) Filter.GainY = Clamp(d, 0.2, 1.0);
-            if (NumParse.FromDict(kv, Prefix + "偏置X", out d)) Filter.OffsetX = Clamp(d, -10000, 10000);
-            if (NumParse.FromDict(kv, Prefix + "偏置Y", out d)) Filter.OffsetY = Clamp(d, -10000, 10000);
-            if (NumParse.FromDict(kv, Prefix + "单步限幅", out d)) Filter.MaxStep = Clamp(d, 0, 10000);
+            if (NumParse.FromDict(kv, Prefix + "偏置X", out d)) Filter.OffsetX = Clamp(d, -AppConstants.MaxParameterValue, AppConstants.MaxParameterValue);
+            if (NumParse.FromDict(kv, Prefix + "偏置Y", out d)) Filter.OffsetY = Clamp(d, -AppConstants.MaxParameterValue, AppConstants.MaxParameterValue);
+            if (NumParse.FromDict(kv, Prefix + "单步限幅", out d)) Filter.MaxStep = Clamp(d, 0, AppConstants.MaxParameterValue);
 
             // 偏移量拦截阈值（X、Y 各一个，0 = 该轴不拦截）；旧 ini 只有单值「拦截阈值」就铺给两轴
             double rejLegacy = 0;
             bool rejHasLegacy = NumParse.FromDict(kv, Prefix + "拦截阈值", out rejLegacy);
-            Filter.RejectX = NumParse.FromDict(kv, Prefix + "拦截阈值X", out d) ? Clamp(d, 0, 10000)
-                           : (rejHasLegacy ? Clamp(rejLegacy, 0, 10000) : Filter.RejectX);
-            Filter.RejectY = NumParse.FromDict(kv, Prefix + "拦截阈值Y", out d) ? Clamp(d, 0, 10000)
-                           : (rejHasLegacy ? Clamp(rejLegacy, 0, 10000) : Filter.RejectY);
+            Filter.RejectX = NumParse.FromDict(kv, Prefix + "拦截阈值X", out d) ? Clamp(d, 0, AppConstants.MaxParameterValue)
+                           : (rejHasLegacy ? Clamp(rejLegacy, 0, AppConstants.MaxParameterValue) : Filter.RejectX);
+            Filter.RejectY = NumParse.FromDict(kv, Prefix + "拦截阈值Y", out d) ? Clamp(d, 0, AppConstants.MaxParameterValue)
+                           : (rejHasLegacy ? Clamp(rejLegacy, 0, AppConstants.MaxParameterValue) : Filter.RejectY);
 
             // 角度通道独立参数（不勾「发送角度」时算出来的角度补偿也不下发）
-            if (NumParse.FromDict(kv, Prefix + "角度死区", out d)) Filter.AngleDeadband = Clamp(d, 0, 10000);
+            if (NumParse.FromDict(kv, Prefix + "角度死区", out d)) Filter.AngleDeadband = Clamp(d, 0, AppConstants.MaxParameterValue);
             if (NumParse.FromDict(kv, Prefix + "角度系数", out d)) Filter.AngleGain = Clamp(d, 0.2, 1.0);
-            if (NumParse.FromDict(kv, Prefix + "角度偏置", out d)) Filter.AngleOffset = Clamp(d, -10000, 10000);
-            if (NumParse.FromDict(kv, Prefix + "角度单步", out d)) Filter.AngleMaxStep = Clamp(d, 0, 10000);
+            if (NumParse.FromDict(kv, Prefix + "角度偏置", out d)) Filter.AngleOffset = Clamp(d, -AppConstants.MaxParameterValue, AppConstants.MaxParameterValue);
+            if (NumParse.FromDict(kv, Prefix + "角度单步", out d)) Filter.AngleMaxStep = Clamp(d, 0, AppConstants.MaxParameterValue);
+            if (NumParse.FromDict(kv, Prefix + "角度拦截阈值", out d)) Filter.AngleReject = Clamp(d, 0, AppConstants.MaxParameterValue);
 
             if (kv.TryGetValue(Prefix + "发送补偿", out v)) _sendEnabled = v == "1";
             if (kv.TryGetValue(Prefix + "方向", out v)) Filter.Invert = _invert = v == "1";
@@ -544,7 +563,7 @@ namespace VisionClosed
                 Filter.Method = (CompMethod)mi;
 
             if (NumParse.FromDict(kv, Prefix + "平滑系数", out d)) Filter.SmoothAlpha = Clamp(d, 0.1, 1.0);
-            if (NumParse.FromDict(kv, Prefix + "限幅半径", out d)) Filter.LimitRadius = Clamp(d, 1, 10000);
+            if (NumParse.FromDict(kv, Prefix + "限幅半径", out d)) Filter.LimitRadius = Clamp(d, 1, AppConstants.MaxParameterValue);
 
             if (kv.TryGetValue(Prefix + "OK计数", out v) && int.TryParse(v, out c)) OkCount = c;
             if (kv.TryGetValue(Prefix + "NG计数", out v) && int.TryParse(v, out c)) NgCount = c;
@@ -591,6 +610,7 @@ namespace VisionClosed
             kv[Prefix + "角度系数"] = Filter.AngleGain.ToString("0.###");
             kv[Prefix + "角度偏置"] = Filter.AngleOffset.ToString("0.###");
             kv[Prefix + "角度单步"] = Filter.AngleMaxStep.ToString("0.###");
+            kv[Prefix + "角度拦截阈值"] = Filter.AngleReject.ToString("0.###");
 
             // 补偿方法与该方法参数（每点位各一份）
             kv[Prefix + "补偿方法"] = ((int)Filter.Method).ToString();
@@ -601,11 +621,6 @@ namespace VisionClosed
             kv[Prefix + "图表形式"] = ((int)_mode).ToString();
         }
 
-        private static double Clamp(double v, double lo, double hi)
-        {
-            if (v < lo) return lo;
-            if (v > hi) return hi;
-            return v;
-        }
+        private static double Clamp(double v, double lo, double hi) => MathUtils.Clamp(v, lo, hi);
     }
 }

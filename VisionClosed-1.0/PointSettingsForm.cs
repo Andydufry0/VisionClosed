@@ -63,6 +63,7 @@ namespace VisionClosed
             txtAngGain.Text = _panel.Filter.AngleGain.ToString("0.###");
             txtAngOff.Text = _panel.Filter.AngleOffset.ToString("0.###");
             txtAngStep.Text = _panel.Filter.AngleMaxStep.ToString("0.###");
+            txtAngRej.Text = _panel.Filter.AngleReject.ToString("0.###");
         }
 
         /// <summary>点确定：全部写回本点位；数值非法的项维持原值并提示</summary>
@@ -108,11 +109,11 @@ namespace VisionClosed
             }
             if (!NumParse.TryBox(txtDeadX, out deadX))
             {
-                Warn("X 死区阈值", txtDeadX.Text); return;
+                Warn("X 不补偿区", txtDeadX.Text); return;
             }
             if (!NumParse.TryBox(txtDeadY, out deadY))
             {
-                Warn("Y 死区阈值", txtDeadY.Text); return;
+                Warn("Y 不补偿区", txtDeadY.Text); return;
             }
             if (!NumParse.TryBox(txtGainX, out gx))
             {
@@ -153,11 +154,11 @@ namespace VisionClosed
                 return;
             }
 
-            // 角度补偿通道：发送开关 + 角度自己的参数
-            double angDb, angGain, angOff, angStep;
+            // 角度补偿通道：发送开关 + 角度自己的参数（含拦截阈值）
+            double angDb, angGain, angOff, angStep, angRej;
             if (!NumParse.TryBox(txtAngDb, out angDb))
             {
-                Warn("角度死区", txtAngDb.Text); return;
+                Warn("角度不补偿区", txtAngDb.Text); return;
             }
             if (!NumParse.TryBox(txtAngGain, out angGain))
             {
@@ -170,6 +171,17 @@ namespace VisionClosed
             if (!NumParse.TryBox(txtAngStep, out angStep))
             {
                 Warn("角度单步", txtAngStep.Text); return;
+            }
+            if (!NumParse.TryBox(txtAngRej, out angRej))
+            {
+                Warn("拦截阈值(角度)", txtAngRej.Text); return;
+            }
+            if (angRej < 0)
+            {
+                MessageBox.Show("「拦截阈值(角度)」不能是负数：\"" + txtAngRej.Text
+                                + "\"\r\n填 0 表示角度不拦截。",
+                                "提示", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
             }
 
             // 补偿方法及其参数：一阶滞后用平滑系数、限幅平均用限幅半径，其余方法无参数
@@ -190,7 +202,7 @@ namespace VisionClosed
             _panel.ApplyDialogParams(range, samples, chkSend.Checked,
                                      deadX, deadY, gx, gy, ox, oy, maxStep,
                                      cboDir.SelectedIndex == 1);
-            _panel.ApplyDialogAngle(chkAngle.Checked, angDb, angGain, angOff, angStep);
+            _panel.ApplyDialogAngle(chkAngle.Checked, angDb, angGain, angOff, angStep, angRej);
             _panel.ApplyDialogReject(rejX, rejY);
             DialogResult = DialogResult.OK;
         }

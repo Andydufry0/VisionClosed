@@ -17,6 +17,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="VisionClosed.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- 通讯库用项目内本地副本，不依赖 ..\CommTool 源码；Debug/Release 都走同一份 -->
     <Reference Include="CommTool"><HintPath>libs\CommTool.dll</HintPath><Private>true</Private></Reference>
     <Reference Include="FluentModbus"><HintPath>libs\FluentModbus.dll</HintPath><Private>true</Private></Reference>

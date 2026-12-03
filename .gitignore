@@ -32,3 +32,7 @@ Thumbs.db
 
 # 客户 CPK 报告模板（含客户零件实测数据，不入库）
 X3483*.xlsm
+
+# 调试截图（VC_SHOT 临时产物）
+test_*.png
+test_*.png.txt

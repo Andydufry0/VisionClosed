@@ -10,8 +10,8 @@ namespace VisionClosed
 {
     public partial class MainForm : Form
     {
-        private const int UiIntervalMs = 100;
         private const int PointCount = 2;
+        private const int UiIntervalMs = 100;
 
         private static readonly char[] LineSeps = { '\r', '\n' };
 
@@ -22,6 +22,7 @@ namespace VisionClosed
 
         private int _lastUiTick;
         private Timer _demoTimer;
+        private DemoDataProvider _demoProvider;
         private CommTool.MainForm _commForm;
         private GuideForm _guideForm;
         private bool _loading = true;
@@ -33,21 +34,22 @@ namespace VisionClosed
         private int _rxSentinel;            //无效值帧数：视觉没测到发 -999 / -999…（多个九）
         private int _rxRejected;            //超拦截阈值被拦下的帧数（按点位各记一次）
         private int _lastRejectLogTick;     //拦截日志限速（TickCount），防连续定位失败刷屏
-        private int _lastSendFailLogTick;   //发送失败日志限速（TickCount），防连续失败刷屏
-        private bool _robotHintShown;
+        private int _lastAngRejectLogTick;  //角度拦截日志限速（TickCount），防连续角度野值刷屏
         private int _lastNoProductLog;
         private int _lastSentinelLogTick;   //无效值日志限速（TickCount），防视觉连续发无效值时刷屏
 
         /// <summary>无效值判定（无穷小或无穷大都不行）：|值| ≥ 999 或非数字 → 无效，不显示只提示</summary>
         private static bool IsInvalid(float v)
         {
-            return float.IsNaN(v) || float.IsInfinity(v) || v >= 999f || v <= -999f;
+            return float.IsNaN(v) || float.IsInfinity(v) || Math.Abs(v) >= AppConstants.InvalidValueThreshold;
         }
 
         // 角度补偿最近一次输出（调试转储 VC_SHOT 用；下发角度位由「发送角度补偿」勾选控制）
         private readonly double[] _lastAngComp = new double[PointCount];
 
         private readonly CsvLogger _csvLogger = new CsvLogger();
+        private CompDispatcher _compDispatcher;
+        private CommStatusManager _commStatusManager;
 
         // 日志保留天数与磁盘告警线：工业现场长期跑，不清会撑爆系统盘
         private const int LogKeepDays = 30;
@@ -75,6 +77,9 @@ namespace VisionClosed
             WireCommReceiver();
             WireCommStatus();
             WireButtons();
+
+            // 初始化补偿下发器（在 BuildPointPanels 之后，因为需要 _pts 数组）
+            _compDispatcher = new CompDispatcher(_pts, _lastAngComp, txtLog);
 
             LoadParams();
 
@@ -109,7 +114,7 @@ namespace VisionClosed
             PointPanel p = sender as PointPanel;
             if (p == null) return;
 
-            if (p.SendEnabled && RobotSender() == null)
+            if (p.SendEnabled && !CompDispatcher.IsRobotSenderAvailable())
             {
                 MessageBox.Show("补偿值通过「TCP客户端」发给机械手臂：\r\n" +
                                 "请打开通讯设置，在 TCP客户端 页填好机械手臂 IP/端口并点连接。\r\n" +
@@ -121,14 +126,14 @@ namespace VisionClosed
 
         // ─────────────────────── 报文格式（菜单弹窗，界面不再摆控件） ───────────────────────
 
-        // ── 公共配置键：读写共用一份常量，避免两处字面量写不一致变成「写得进读不出」
-        private const string KDemo = "演示模式";
-        private const string KXPrefix = "解析X前缀";
-        private const string KSep = "解析分隔符";
-        private const string KSuffix = "解析后缀";
-        private const string KStrict = "严格模式";
-        private const string KDecimals = "下发小数位";
-        private const string KEnder = "下发结束符";
+        // ── 公共配置键：读写共用一份常量（定义集中在 AppConstants），避免两处字面量写不一致变成「写得进读不出」
+        private const string KDemo = AppConstants.ConfigKeyDemo;
+        private const string KXPrefix = AppConstants.ConfigKeyXPrefix;
+        private const string KSep = AppConstants.ConfigKeySep;
+        private const string KSuffix = AppConstants.ConfigKeySuffix;
+        private const string KStrict = AppConstants.ConfigKeyStrict;
+        private const string KDecimals = AppConstants.ConfigKeyDecimals;
+        private const string KEnder = AppConstants.ConfigKeyEnder;
 
         /// <summary>把当前状态写进解析器；改完「接收设置」必须调一次</summary>
         private void ApplyParseFormat()
@@ -136,6 +141,14 @@ namespace VisionClosed
             _parse.XPrefix = _recvPrefix;
             _parse.Sep = ParseFormat.Decode(_recvSepText);
             _parse.Suffix = ParseFormat.Decode(_recvSuffixText);
+        }
+
+        /// <summary>把下发格式参数同步给补偿下发器；改完「接收设置」或加载配置后必须调一次</summary>
+        private void ApplySendFormat()
+        {
+            if (_compDispatcher == null) return;
+            _compDispatcher.Decimals = _sendDecimals;
+            _compDispatcher.Ender = _sendEnderText;
         }
 
         // ─────────────────────────── 通讯 ───────────────────────────
@@ -155,7 +168,7 @@ namespace VisionClosed
             try { text = System.Text.Encoding.UTF8.GetString(data); }
             catch { return; }
 
-            string display = ToVisible(text);
+            string display = FrameParser.ToVisible(text);
             if (txtLog != null && IsHandleCreated)
                 txtLog.LogMsg("收到 " + data.Length + " 字节: " + display, saveFile: false);
 
@@ -167,7 +180,7 @@ namespace VisionClosed
             if (strict && _parse.SuffixIsLineBreak &&
                 !text.EndsWith(_parse.Suffix, StringComparison.Ordinal))
             {
-                tailError = "帧尾不是 [" + ToText(_parse.Suffix) + "]";
+                tailError = "帧尾不是 [" + FrameParser.ToText(_parse.Suffix) + "]";
             }
             else
             {
@@ -186,8 +199,8 @@ namespace VisionClosed
 
             _rxPackets++;
 
-            string cfg = "X前缀=[" + _parse.XPrefix + "] 分隔符=[" + ToText(_parse.Sep) +
-                         "] 后缀=[" + ToText(_parse.Suffix) + "]";
+            string cfg = "X前缀=[" + _parse.XPrefix + "] 分隔符=[" + FrameParser.ToText(_parse.Sep) +
+                         "] 后缀=[" + FrameParser.ToText(_parse.Suffix) + "]";
 
             if (frames.Count == 0)
             {
@@ -208,35 +221,7 @@ namespace VisionClosed
             FeedFrameBatch(frames.ToArray());
         }
 
-        private static string Normalize(string line)
-            => line.Replace('，', ',').Replace('；', ';').Replace('：', ':')
-                   .Replace('＝', '=').Replace('（', '(').Replace('）', ')');
-
-        private static string ToVisible(string s)
-        {
-            var sb = new System.Text.StringBuilder(s.Length + 8);
-            for (int i = 0; i < s.Length; i++)
-            {
-                char c = s[i];
-                if (c == '\r') sb.Append("\\r");
-                else if (c == '\n') sb.Append("\\n");
-                else if (c == '\t') sb.Append("\\t");
-                else if (c < 32 || c == 127) sb.Append("<0x").Append(((int)c).ToString("X2")).Append('>');
-                else sb.Append(c);
-            }
-            return sb.ToString();
-        }
-
-        private static string ToText(string s)
-        {
-            if (s == null) return "";
-            return s.Replace("\r", "\\r").Replace("\n", "\\n").Replace("\t", "\\t")
-                    .Replace(" ", "（空格）");
-        }
-
-        private static readonly System.Text.RegularExpressions.Regex NumRx =
-            new System.Text.RegularExpressions.Regex(@"[-+]?\d*\.?\d+",
-                System.Text.RegularExpressions.RegexOptions.Compiled);
+        // 解析辅助方法已移至 FrameParser.cs
 
         /// <summary>
         /// 一帧按 X1,Y1,A1,X2,Y2,A2,标志 拆开。
@@ -245,7 +230,7 @@ namespace VisionClosed
         private void ParseFrame(string frame, bool strict, List<VisionFrame> list)
         {
             if (string.IsNullOrEmpty(frame)) return;
-            string s = Normalize(frame);
+            string s = FrameParser.Normalize(frame);
 
             string[] parts;
             if (strict)
@@ -254,7 +239,7 @@ namespace VisionClosed
             {
                 parts = _parse.Tokens(s, false);
                 if (parts.Length < 2) parts = _parse.AutoTokens(s);
-                if (parts.Length < 2) parts = Numbers(s);
+                if (parts.Length < 2) parts = FrameParser.Numbers(s);
             }
             if (parts.Length < 2) return;
 
@@ -265,66 +250,11 @@ namespace VisionClosed
                 double d;
                 if (NumParse.Try(p, out d)) v.Add(d);
             }
-            int n = v.Count;
-            if (n < 2) return;
+            if (v.Count < 2) return;
 
-            VisionFrame f = new VisionFrame();
-            f.X1 = (float)v[0];
-            f.Y1 = (float)v[1];
-
-            if (n >= 7)
-            {
-                f.A1 = (float)v[2];
-                f.X2 = (float)v[3];
-                f.Y2 = (float)v[4];
-                f.A2 = (float)v[5];
-                f.Flag = (int)Math.Round(v[6]);
-                f.HasPoint2 = true;
-            }
-            else if (n == 6)
-            {
-                f.A1 = (float)v[2];
-                f.X2 = (float)v[3];
-                f.Y2 = (float)v[4];
-                f.A2 = (float)v[5];
-                f.Flag = 0;
-                f.HasPoint2 = true;
-            }
-            else if (n == 5)
-            {
-                f.A1 = (float)v[2];
-                f.X2 = (float)v[3];
-                f.Y2 = (float)v[4];
-                f.Flag = 0;
-                f.HasPoint2 = true;
-            }
-            else if (n == 4)
-            {
-                f.X2 = (float)v[2];
-                f.Y2 = (float)v[3];
-                f.Flag = 0;
-                f.HasPoint2 = true;
-            }
-            else if (n == 3)
-            {
-                f.A1 = (float)v[2];
-                f.Flag = 0;
-            }
-            else
-            {
-                f.Flag = 0;
-            }
-
-            list.Add(f);
+            list.Add(FrameParser.BuildVisionFrame(v));
         }
 
-        private static string[] Numbers(string s)
-        {
-            var mc = NumRx.Matches(s);
-            var arr = new string[mc.Count];
-            for (int i = 0; i < mc.Count; i++) arr[i] = mc[i].Value;
-            return arr;
-        }
 
         private void FeedFrameBatch(VisionFrame[] batch)
         {
@@ -394,8 +324,8 @@ namespace VisionClosed
                 // 不写这里的数据永远污染不了均值/σ。
                 double rejX = _pts[i].Filter.RejectX;
                 double rejY = _pts[i].Filter.RejectY;
-                bool overX = rejX > 0 && Math.Abs(pt[i].x) > rejX;
-                bool overY = rejY > 0 && Math.Abs(pt[i].y) > rejY;
+                bool overX = rejX > 0 && Math.Abs(pt[i].X) > rejX;
+                bool overY = rejY > 0 && Math.Abs(pt[i].Y) > rejY;
                 if (overX || overY)
                 {
                     rejected[i] = true;
@@ -404,7 +334,7 @@ namespace VisionClosed
                         Environment.TickCount - _lastRejectLogTick >= 2000)
                     {
                         _lastRejectLogTick = Environment.TickCount;
-                        string x3 = pt[i].x.ToString("0.###"), y3 = pt[i].y.ToString("0.###");
+                        string x3 = pt[i].X.ToString("0.###"), y3 = pt[i].Y.ToString("0.###");
                         string why = overX && overY
                             ? "X=" + x3 + ">" + rejX.ToString("0.###") + " 且 Y=" + y3 + ">" + rejY.ToString("0.###")
                             : overX
@@ -419,23 +349,34 @@ namespace VisionClosed
 
                 // 采样数量、基准、判定范围都是分点位的，各用各的
                 ready[i] = _pts[i].Filter.TryAdd(pt[i], _pts[i].Samples, out comp[i]);
-                _pts[i].Data.Add(pt[i].x, pt[i].y);
-                if (ready[i]) _pts[i].Data.AddAverage(comp[i].x, comp[i].y);
+                _pts[i].Data.Add(pt[i].X, pt[i].Y);
+                if (ready[i]) _pts[i].Data.AddAverage(comp[i].X, comp[i].Y);
 
                 // 角度补偿：实测角度进各自点位的角度通道，与 X/Y 同批同方法算出。
                 // 判定联动：XY 判 NG 的帧角度不可信——帧仍占批次名额（与 XY 批次同一帧完成、严格对齐），
                 // 批内按 NaN 占位剔除不参与计算；整批全是 NG 时角度保持上一输出且不下发。
                 inRange[i] = _pts[i].InXyRange(rx, ry);   //OK/NG 按相机原始值落 X/Y 上下限判
                 // 角度同口径：|角度| ≥ 999 / 非数字视为没测到，按占位进批（批次仍与 XY 对齐，批内剔除不参与计算）
+                // 角度拦截阈值：实测角度绝对值超过它，本帧角度不可信，按 NG 占位进批（批次仍对齐，批内剔除）
                 float av = i == 0 ? f.A1 : f.A2;
-                angReady[i] = _pts[i].Filter.TryAddAngle(av, inRange[i] && !IsInvalid(av), _pts[i].Samples, out angComp[i]);
+                double angRej = _pts[i].Filter.AngleReject;
+                bool angOver = angRej > 0 && Math.Abs(av) > angRej;
+                if (angOver && txtLog != null && IsHandleCreated &&
+                    Environment.TickCount - _lastAngRejectLogTick >= 2000)
+                {
+                    _lastAngRejectLogTick = Environment.TickCount;
+                    txtLog.LogMsg(_pts[i].PointName + " 角度超拦截阈值（A=" + av.ToString("0.###")
+                                  + ">" + angRej.ToString("0.###") + "），本帧角度不参与计算，本帧角度按占位进批",
+                                  Color.DarkOrange, false);
+                }
+                angReady[i] = _pts[i].Filter.TryAddAngle(av, inRange[i] && !IsInvalid(av) && !angOver, _pts[i].Samples, out angComp[i]);
                 if (angReady[i]) _lastAngComp[i] = angComp[i];   //只记最近一次「算出的」值
             }
 
-            bool need0 = NeedComp(0, ready[0]);
-            bool need1 = NeedComp(1, ready[1]);
+            bool need0 = _compDispatcher.NeedComp(0, ready[0]);
+            bool need1 = _compDispatcher.NeedComp(1, ready[1]);
 
-            if (need0 || need1) SendComp(comp[0], need0, comp[1], need1);
+            if (need0 || need1) _compDispatcher.Send(comp[0], need0, comp[1], need1);
 
             LogCsv(f, pt, comp, ready, inRange, rejected);
 
@@ -450,75 +391,6 @@ namespace VisionClosed
 
             UpdateLabels(f, pt, comp, ready, rejected);
         }
-
-        /// <summary>
-        /// 本路这一批要不要写进下发报文：
-        /// 攒够了、没被全越限抑制、没落死区、并且本路「发送补偿值」是勾上的。
-        /// 不满足就发 0（等于这一路原地不动），不影响另一路。
-        /// </summary>
-        private bool NeedComp(int i, bool ready)
-        {
-            if (!ready) return false;
-            OffsetFilter flt = _pts[i].Filter;
-            if (flt.LastSuppressed) return false;
-            if (flt.LastInDeadband) return false;
-            return _pts[i].SendEnabled;
-        }
-
-        private bool SendComp(Point2Df c0, bool need0, Point2Df c1, bool need1)
-        {
-            var sender = RobotSender();
-            if (sender == null)
-            {
-                if (!_robotHintShown)
-                {
-                    _robotHintShown = true;
-                    if (txtLog != null && IsHandleCreated)
-                        txtLog.LogMsg("补偿未下发：机械手臂通道（TCP客户端）未连接，请打开通讯设置连接 TCP客户端",
-                                      Color.Red, false);
-                }
-                return false;
-            }
-            _robotHintShown = false;
-
-            // 下发格式：X1,Y1,角度1,X2,Y2,角度2 + 结束符。
-            // 需要补偿的点位发 补偿X,补偿Y,角度；不需要的点位整段发 0,0,0。
-            // 角度位默认固定 0；只有勾了「发送角度补偿」且本路要发补偿、角度通道有可用输出时，
-            // 才发算出的角度补偿值（2026-11-18 用户口径：角度补偿发送由参数弹窗勾选框控制）。
-            string ender = ParseFormat.Decode(_sendEnderText);
-            string seg0 = need0 ? Format(c0.x) + "," + Format(c0.y) + "," + AngleSeg(0) : "0,0,0";
-            string seg1 = need1 ? Format(c1.x) + "," + Format(c1.y) + "," + AngleSeg(1) : "0,0,0";
-            string payload = seg0 + "," + seg1 + ender;
-
-            if (!sender.SendString(payload))
-            {
-                if (txtLog != null && IsHandleCreated &&
-                    Environment.TickCount - _lastSendFailLogTick >= 2000)
-                {
-                    _lastSendFailLogTick = Environment.TickCount;
-                    txtLog.LogMsg("发送补偿失败：" + payload, Color.Red, false);
-                }
-                return false;
-            }
-
-            if (txtLog != null && IsHandleCreated)
-                txtLog.LogMsg("发送补偿：" + payload, saveFile: false);
-            return true;
-        }
-
-        /// <summary>
-        /// 下发报文本点位的角度位：勾了「发送角度补偿」且角度通道有可用输出时发算出的角度补偿值，
-        /// 否则发 0。角度通道整批被剔除、落角度死区、或 Reset 后无值时都不发角度。
-        /// </summary>
-        private string AngleSeg(int i)
-        {
-            if (!_pts[i].SendAngleEnabled) return "0";
-            OffsetFilter flt = _pts[i].Filter;
-            if (!flt.LastAngleValid || flt.LastAngleSuppressed || flt.LastAngleInDeadband) return "0";
-            return Format((float)_lastAngComp[i]);
-        }
-
-        private string Format(float v) => v.ToString("F" + _sendDecimals, CultureInfo.InvariantCulture);
 
         private void LogCsv(VisionFrame f, Point2Df[] pt, Point2Df[] comp, bool[] ready, bool[] inRange, bool[] rejected)
         {
@@ -540,23 +412,23 @@ namespace VisionClosed
             {
                 // X/Y 列记「减基准后的偏差值」（补偿计算用的就是它）；补偿列同域。
                 // 被拦截的帧也照记实际偏差，方便现场看「多大值被拦下来了」。
-                X1 = pt[0].x,
-                Y1 = pt[0].y,
+                X1 = pt[0].X,
+                Y1 = pt[0].Y,
                 A1 = f.A1,
-                X2 = f.HasPoint2 ? pt[1].x : 0f,
-                Y2 = f.HasPoint2 ? pt[1].y : 0f,
+                X2 = f.HasPoint2 ? pt[1].X : 0f,
+                Y2 = f.HasPoint2 ? pt[1].Y : 0f,
                 A2 = f.HasPoint2 ? f.A2 : 0f,
                 HasPoint2 = f.HasPoint2,
                 HasJudge = hasJudge,
                 Ok = ok,
                 Reject = rejectText,
                 HasComp1 = ready[0],
-                CompX1 = comp[0].x,
-                CompY1 = comp[0].y,
+                CompX1 = comp[0].X,
+                CompY1 = comp[0].Y,
                 Method1 = ready[0] ? CompMethodText.Of(_pts[0].Filter.Method) : "",
                 HasComp2 = has2,
-                CompX2 = comp[1].x,
-                CompY2 = comp[1].y,
+                CompX2 = comp[1].X,
+                CompY2 = comp[1].Y,
                 Method2 = has2 ? CompMethodText.Of(_pts[1].Filter.Method) : ""
             });
 
@@ -579,7 +451,7 @@ namespace VisionClosed
             {
                 // 被拦截的点位不刷新状态头，保留上一帧的正常值，避免把巨值摆到台面上
                 bool has = (i == 0 || f.HasPoint2) && !rejected[i];
-                _pts[i].ShowValues(pt[i].x, pt[i].y, comp[i], ready[i],
+                _pts[i].ShowValues(pt[i].X, pt[i].Y, comp[i], ready[i],
                                    _pts[i].Filter.Pending, _pts[i].Samples,
                                    _pts[i].Filter.LastSuppressed, _pts[i].Filter.LastInDeadband,
                                    has);
@@ -588,36 +460,10 @@ namespace VisionClosed
 
         // ─────────────────────────── 下发通道 ───────────────────────────
 
-        /// <summary>
-        /// 机械手臂下发通道：必须是「TCP客户端」页连出来的那条。
-        /// 按名字精确取发送器，不依赖注册顺序（ActiveSender 是第一个注册的，
-        /// 两页都自启时是「TCP服务器」，会把补偿值广播回视觉软件，绝不能用）。
-        /// </summary>
-        private static CommTool.Services.CommSenderInfo RobotSender()
-        {
-            return CommTool.Services.CommRegistry.GetSender("TCP客户端");
-        }
-
         private void WireCommStatus()
         {
-            CommTool.Services.CommRegistry.OnSenderChanged -= OnSenderChanged;
-            CommTool.Services.CommRegistry.OnSenderChanged += OnSenderChanged;
-            CommTool.Services.CommRegistry.OnStatusChanged -= RefreshCommStatus;
-            CommTool.Services.CommRegistry.OnStatusChanged += RefreshCommStatus;
-            UpdateCommStatusLabels();
-        }
-
-        private void OnSenderChanged(string name, bool registered) { RefreshCommStatus(); }
-
-        private void RefreshCommStatus()
-        {
-            if (InvokeRequired)
-            {
-                if (IsDisposed || !IsHandleCreated) return;
-                BeginInvoke(new Action(UpdateCommStatusLabels));
-                return;
-            }
-            UpdateCommStatusLabels();
+            _commStatusManager = new CommStatusManager(label1, label2);
+            _commStatusManager.Bind();
         }
 
         /// <summary>角度补偿调试文本（VC_SHOT 转储专用）：点位 1/点位 2 最近一次角度补偿输出。
@@ -632,53 +478,6 @@ namespace VisionClosed
                  + " pend=" + f0.PendingAngle + "/" + f1.PendingAngle
                  + " sup=" + (f0.LastAngleSuppressed ? 1 : 0) + "/" + (f1.LastAngleSuppressed ? 1 : 0)
                  + " db=" + (f0.LastAngleInDeadband ? 1 : 0) + "/" + (f1.LastAngleInDeadband ? 1 : 0);
-        }
-
-        private static StatusNavList.CommStatus ToNavStatus(CommTool.Services.CommState s)
-        {
-            switch (s)
-            {
-                case CommTool.Services.CommState.Running: return StatusNavList.CommStatus.Running;
-                case CommTool.Services.CommState.Connected: return StatusNavList.CommStatus.Connected;
-                case CommTool.Services.CommState.Error: return StatusNavList.CommStatus.Error;
-                default: return StatusNavList.CommStatus.Stopped;
-            }
-        }
-
-        private void UpdateCommStatusLabels()
-        {
-            // 相机 = 连进来的 TCP 服务器页；机器人 = 连出去的 TCP 客户端页。
-            // 一一对应，不再按前缀混并（此前相机灯混入了机器人客户端状态、机器人灯错看 Modbus 页）。
-            var states = CommTool.Services.CommRegistry.Statuses;
-            var cam = StatusNavList.CommStatus.Stopped;
-            var robot = StatusNavList.CommStatus.Stopped;
-            for (int i = 0; i < states.Length; i++)
-            {
-                string name = states[i].Key;
-                var s = ToNavStatus(states[i].Value);
-                if (name == "TcpServerPage") cam = MergeStatus(cam, s);
-                else if (name == "TcpClientPage") robot = MergeStatus(robot, s);
-            }
-            SetStatusColor(label1, cam);
-            SetStatusColor(label2, robot);
-        }
-
-        private static StatusNavList.CommStatus MergeStatus(StatusNavList.CommStatus a, StatusNavList.CommStatus b)
-        {
-            if (a == StatusNavList.CommStatus.Error || b == StatusNavList.CommStatus.Error) return StatusNavList.CommStatus.Error;
-            if (a == StatusNavList.CommStatus.Running || b == StatusNavList.CommStatus.Running) return StatusNavList.CommStatus.Running;
-            if (a == StatusNavList.CommStatus.Connected || b == StatusNavList.CommStatus.Connected) return StatusNavList.CommStatus.Connected;
-            return StatusNavList.CommStatus.Stopped;
-        }
-
-        private static void SetStatusColor(Label lbl, StatusNavList.CommStatus status)
-        {
-            Color c = StatusNavList.StatusColor(status);
-            if (lbl.BackColor.ToArgb() != c.ToArgb()) lbl.BackColor = c;
-            // 阈值压到 125：中间灰（未连接/停止）配白字看不清，改配深字
-            Color fg = (c.R * 299 + c.G * 587 + c.B * 114) / 1000 >= 125
-                ? Color.FromArgb(40, 40, 40) : Color.White;
-            if (lbl.ForeColor.ToArgb() != fg.ToArgb()) lbl.ForeColor = fg;
         }
 
         // ─────────────────────────── 演示 ───────────────────────────
@@ -701,52 +500,12 @@ namespace VisionClosed
                 return;
             }
 
-            var rnd = new Random(12345);
+            _demoProvider = new DemoDataProvider(_pts);
             _demoTimer = new Timer();
-            _demoTimer.Interval = 300;
+            _demoTimer.Interval = DemoDataProvider.Interval;
             _demoTimer.Tick += delegate
             {
-                // 演示数据以判定范围的中心为基准生成「原始值」，散布只占范围的 60%——绝大多数帧落在范围内，
-                // 出界的只靠下方注入的少量 NG 帧（可看到 NG 统计与图表着色）
-                double cx0 = (_pts[0].XLower + _pts[0].XUpper) / 2, cy0 = (_pts[0].YLower + _pts[0].YUpper) / 2;
-                double sx0 = (_pts[0].XUpper - _pts[0].XLower) * 0.6, sy0 = (_pts[0].YUpper - _pts[0].YLower) * 0.6;
-                double cx1 = (_pts[1].XLower + _pts[1].XUpper) / 2, cy1 = (_pts[1].YLower + _pts[1].YUpper) / 2;
-                double sx1 = (_pts[1].XUpper - _pts[1].XLower) * 0.6, sy1 = (_pts[1].YUpper - _pts[1].YLower) * 0.6;
-
-                VisionFrame f = new VisionFrame();
-                f.X1 = (float)(cx0 + (rnd.NextDouble() - 0.5) * sx0);
-                f.Y1 = (float)(cy0 + (rnd.NextDouble() - 0.5) * sy0);
-                f.X2 = (float)(cx1 + (rnd.NextDouble() - 0.5) * sx1);
-                f.Y2 = (float)(cy1 + (rnd.NextDouble() - 0.5) * sy1);
-                f.HasPoint2 = true;
-                f.A1 = (float)((rnd.NextDouble() - 0.5) * 1.2);   //演示角度 ±0.6°，验证角度补偿链路
-                f.A2 = (float)((rnd.NextDouble() - 0.5) * 1.5);
-
-                if (rnd.Next(100) < 8)
-                {
-                    f.X1 += (float)(sx0 * 0.8);
-                    f.Y1 += (float)(sy0 * 0.8);
-                }
-                if (rnd.Next(100) < 12)
-                {
-                    f.X2 += (float)(sx1 * 0.8);
-                    f.Y2 += (float)(sy1 * 0.8);
-                }
-
-                bool ok1 = _pts[0].InXyRange(f.X1, f.Y1);
-                bool ok2 = _pts[1].InXyRange(f.X2, f.Y2);
-
-                if (rnd.Next(1000) < 15) f.Flag = 3;              // 偶尔来一帧无产品
-                else f.Flag = (ok1 && ok2) ? 1 : 2;
-
-                if (rnd.Next(1000) < 20)                          // 偶尔来一帧极限值（负向 -999…多个九 / 正向 +999…），验证过滤
-                {
-                    if (rnd.Next(2) == 0) { f.X1 = -99999999f; f.Y1 = -999f; }
-                    else { f.X1 = 999f; f.Y1 = 99999999f; }       // 正向极限值同口径拦截
-                    if (rnd.Next(2) == 0) { f.X2 = -9999f; f.Y2 = -99999999f; }
-                    f.Flag = 0;
-                }
-
+                VisionFrame f = _demoProvider.Generate();
                 FeedFrameCore(f);
             };
             _demoTimer.Start();
@@ -777,6 +536,7 @@ namespace VisionClosed
             }
             catch (Exception ex)
             {
+                ErrorLog.Record("MainForm.InitCsvLogger", ex);
                 System.Diagnostics.Debug.WriteLine("CSV日志初始化失败: " + ex.Message);
                 LogUi("CSV 日志无法写入（" + ex.Message + "），程序照常运行但本次不记录数据", Color.Red);
             }
@@ -815,53 +575,13 @@ namespace VisionClosed
             if (kv.TryGetValue(KEnder, out mv)) _sendEnderText = mv;
 
             ApplyParseFormat();
+            ApplySendFormat();
 
             // 点位 1 兼容旧版单路配置（旧的「补偿死区」「补偿系数X」… 先搬成 P1_ 键再读）
-            MigrateLegacyKeys(kv);
+            ConfigMigrator.MigrateLegacyKeys(kv);
             _pts[0].LoadParams(kv);
             _pts[1].LoadParams(kv);
 
-        }
-
-        /// <summary>旧版只有一路参数，键名没有 P1_ 前缀，读之前先无痛搬过来</summary>
-        private static void MigrateLegacyKeys(Dictionary<string, string> kv)
-        {
-            // 这几项以前是整机公共的（两路同值），现在分点位：旧值同时铺给两路，别让两路起点不一样
-            MigrateBoth(kv, "图表形式");
-            MigrateBoth(kv, "显示范围");
-            MigrateBoth(kv, "采样数量");
-            MigrateBoth(kv, "补偿方法");
-            MigrateBoth(kv, "平滑系数");
-            MigrateBoth(kv, "限幅半径");
-
-            // 计数是累计量，拆不了两份，全部算给点位 1
-            Migrate(kv, "OK计数", "P1_OK计数");
-            Migrate(kv, "NG计数", "P1_NG计数");
-
-            Migrate(kv, "补偿死区", "P1_死区");
-            Migrate(kv, "补偿系数X", "P1_系数X");
-            if (!kv.ContainsKey("P1_系数X")) Migrate(kv, "补偿增益", "P1_系数X");
-            Migrate(kv, "补偿系数Y", "P1_系数Y");
-            if (!kv.ContainsKey("P1_系数Y")) Migrate(kv, "P1_系数X", "P1_系数Y");
-            Migrate(kv, "补偿偏置X", "P1_偏置X");
-            Migrate(kv, "补偿偏置Y", "P1_偏置Y");
-            Migrate(kv, "单步上限", "P1_单步限幅");
-            Migrate(kv, "发送补偿", "P1_发送补偿");
-            Migrate(kv, "补偿方向", "P1_方向");
-        }
-
-        private static void Migrate(Dictionary<string, string> kv, string from, string to)
-        {
-            string v;
-            if (kv.ContainsKey(to)) return;
-            if (kv.TryGetValue(from, out v) && v.Length > 0) kv[to] = v;
-        }
-
-        /// <summary>旧的整机公共参数铺给两个点位</summary>
-        private static void MigrateBoth(Dictionary<string, string> kv, string key)
-        {
-            Migrate(kv, key, "P1_" + key);
-            Migrate(kv, key, "P2_" + key);
         }
 
         private bool SaveParams()
@@ -916,7 +636,8 @@ namespace VisionClosed
         {
             using (var dlg = new ReceiveSettingsForm())
             {
-                dlg.SetValues(_recvPrefix, _recvSepText, _recvSuffixText, _strictParse);
+                dlg.SetValues(_recvPrefix, _recvSepText, _recvSuffixText, _strictParse,
+                              _sendDecimals.ToString(), _sendEnderText);
                 if (dlg.ShowDialog(this) != DialogResult.OK) return;
 
                 _recvPrefix = dlg.PrefixText;
@@ -924,10 +645,16 @@ namespace VisionClosed
                 _recvSuffixText = dlg.SuffixText;
                 _strictParse = dlg.Strict;
 
+                int sd;
+                if (int.TryParse(dlg.SendDecimalsText.Trim(), out sd)) _sendDecimals = (int)Clamp(sd, 0, 6);
+                _sendEnderText = dlg.SendEnderText;
+
                 ApplyParseFormat();
+                ApplySendFormat();
                 SaveParams();
-                if (txtLog != null) txtLog.LogMsg("接收格式已更新：前缀[" + _recvPrefix + "] 分隔[" + _recvSepText
-                                                  + "] 帧尾[" + _recvSuffixText + "]" + (_strictParse ? " 严格" : ""),
+                if (txtLog != null) txtLog.LogMsg("收发格式已更新：前缀[" + _recvPrefix + "] 分隔[" + _recvSepText
+                                                  + "] 帧尾[" + _recvSuffixText + "]" + (_strictParse ? " 严格" : "")
+                                                  + " ｜ 下发小数位=" + _sendDecimals + " 结束符[" + _sendEnderText + "]",
                                                   saveFile: false);
             }
         }
@@ -972,6 +699,7 @@ namespace VisionClosed
             }
             catch (Exception ex)
             {
+                ErrorLog.Record("MainForm.OpenManual", ex);
                 MessageBox.Show(this, "打开操作手册失败：" + ex.Message,
                     "操作手册", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
@@ -1012,12 +740,7 @@ namespace VisionClosed
 
         // 标题栏固定为 Designer 里的「rrd」，不再动态拼接收发状态（用户口径 2026-11-19）
 
-        private static double Clamp(double v, double lo, double hi)
-        {
-            if (v < lo) return lo;
-            if (v > hi) return hi;
-            return v;
-        }
+        private static double Clamp(double v, double lo, double hi) => MathUtils.Clamp(v, lo, hi);
 
         // ─────────────────────────── 生命周期 ───────────────────────────
 
@@ -1068,8 +791,8 @@ namespace VisionClosed
                     sb.AppendLine("axis1 " + _pts[1].DebugAxisText());
                     sb.AppendLine("angleComp=" + angDebugText());   //角度补偿调试（VC_SHOT 专用）
                     sb.AppendLine("rx=" + _rxPackets + "包/" + _rxFrames + "帧 无产品=" + _rxNoProduct + " 无效值=" + _rxSentinel);   //VC_SHOT 专用
-                    Dump(this, 0, sb);
-                    DumpMenu(menuMain, 0, sb);
+                    TestScreenshots.Dump(this, 0, sb);
+                    TestScreenshots.DumpMenu(menuMain, 0, sb);
                     System.IO.File.WriteAllText(shot + ".txt", sb.ToString());
 
                     // VC_CLEAR=1：截完第一张后调两个点位的「清除」，再截一张验证计数归零（临时调试用）
@@ -1144,40 +867,6 @@ namespace VisionClosed
             }
         }
 
-        private static void DumpMenu(System.Windows.Forms.MenuStrip strip, int depth, System.Text.StringBuilder sb)
-        {
-            if (strip == null) return;
-            foreach (ToolStripItem it in strip.Items)
-                DumpMenuItem(it, depth, sb);
-        }
-
-        private static void DumpMenuItem(ToolStripItem it, int depth, System.Text.StringBuilder sb)
-        {
-            string pad = new string(' ', depth * 2);
-            sb.Append(pad).Append("- ").Append(it.GetType().Name).Append(" [").Append(it.Name).Append("] \"")
-              .Append(it.Text).Append('"').AppendLine();
-            var mi = it as ToolStripMenuItem;
-            if (mi != null)
-                foreach (ToolStripItem sub in mi.DropDownItems)
-                    DumpMenuItem(sub, depth + 1, sb);
-        }
-
-        private static void Dump(Control parent, int depth, System.Text.StringBuilder sb)
-        {
-            for (int i = 0; i < parent.Controls.Count; i++)
-            {
-                Control c = parent.Controls[i];
-                string txt = c.Text == null ? "" : c.Text.Replace("\r", " ").Replace("\n", " ");
-                if (txt.Length > 22) txt = txt.Substring(0, 22);
-                sb.Append(new string(' ', depth * 2))
-                  .Append(c.GetType().Name).Append(" [").Append(c.Name).Append("] ")
-                  .Append(c.Left).Append(',').Append(c.Top).Append(' ')
-                  .Append(c.Width).Append('x').Append(c.Height)
-                  .Append("  \"").Append(txt).Append("\"").AppendLine();
-                Dump(c, depth + 1, sb);
-            }
-        }
-
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
             SaveParamsOnClose();
@@ -1197,8 +886,7 @@ namespace VisionClosed
             try
             {
                 CommTool.Services.CommRegistry.OnReceived -= OnCommData;
-                CommTool.Services.CommRegistry.OnSenderChanged -= OnSenderChanged;
-                CommTool.Services.CommRegistry.OnStatusChanged -= RefreshCommStatus;
+                if (_commStatusManager != null) _commStatusManager.Unbind();
                 _csvLogger.Dispose();
 
                 if (_demoTimer != null)

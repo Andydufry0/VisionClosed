@@ -50,6 +50,7 @@ namespace VisionClosed
             }
             catch (Exception ex)
             {
+                ErrorLog.Record("GuideForm.OpenFile_Click", ex);
                 MessageBox.Show(this, "打不开文件：\n" + ex.Message, "提示",
                                 MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }

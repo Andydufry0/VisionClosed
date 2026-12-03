@@ -56,16 +56,20 @@ namespace VisionClosed
             }
             catch (Exception ex)
             {
+                ErrorLog.Record("Program.Main", ex);
                 WriteLog("Main catch", ex.ToString());
                 try
                 {
                     MessageBox.Show(ex.ToString(), "启动崩溃", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 }
-                catch { }
+                catch (Exception ex2)
+                {
+                    ErrorLog.RecordLite("Program.Main.MessageBox", ex2.Message);
+                }
             }
             finally
             {
-                try { if (_single != null) _single.ReleaseMutex(); } catch { }
+                try { if (_single != null) _single.ReleaseMutex(); } catch (Exception ex) { ErrorLog.RecordLite("Program.Main.ReleaseMutex", ex.Message); }
                 GC.KeepAlive(_single);
             }
         }

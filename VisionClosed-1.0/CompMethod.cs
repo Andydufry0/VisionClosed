@@ -32,8 +32,8 @@ namespace VisionClosed
             if (alpha > 1.0) alpha = 1.0;
             if (!hasPrev) return current;
 
-            double x = alpha * current.x + (1 - alpha) * prev.x;
-            double y = alpha * current.y + (1 - alpha) * prev.y;
+            double x = alpha * current.X + (1 - alpha) * prev.X;
+            double y = alpha * current.Y + (1 - alpha) * prev.Y;
             return new Point2Df((float)x, (float)y);
         }
 
@@ -47,15 +47,15 @@ namespace VisionClosed
             if (window.Count == 0) return new Point2Df(0, 0);
 
             double limit2 = limitRadius > 0 ? limitRadius * limitRadius : double.MaxValue;
-            double sx = window[0].x, sy = window[0].y;
+            double sx = window[0].X, sy = window[0].Y;
             for (int i = 1; i < window.Count; i++)
             {
-                double x = window[i].x, y = window[i].y;
-                double dx = x - window[i - 1].x, dy = y - window[i - 1].y;
+                double x = window[i].X, y = window[i].Y;
+                double dx = x - window[i - 1].X, dy = y - window[i - 1].Y;
                 if (dx * dx + dy * dy > limit2)   //相对原始前一点跳变过大，钳回前值
                 {
-                    x = window[i - 1].x;
-                    y = window[i - 1].y;
+                    x = window[i - 1].X;
+                    y = window[i - 1].Y;
                 }
                 sx += x;
                 sy += y;
@@ -75,7 +75,7 @@ namespace VisionClosed
 
             double[] xs = new double[n];
             double[] ys = new double[n];
-            for (int i = 0; i < n; i++) { xs[i] = window[i].x; ys[i] = window[i].y; }
+            for (int i = 0; i < n; i++) { xs[i] = window[i].X; ys[i] = window[i].Y; }
             Array.Sort(xs);
             Array.Sort(ys);
 
@@ -97,7 +97,7 @@ namespace VisionClosed
             int n = window.Count;
             if (n == 0) return new Point2Df(0, 0);
             double sx = 0, sy = 0;
-            for (int i = 0; i < n; i++) { sx += window[i].x; sy += window[i].y; }
+            for (int i = 0; i < n; i++) { sx += window[i].X; sy += window[i].Y; }
             return new Point2Df((float)(sx / n), (float)(sy / n));
         }
 

@@ -49,6 +49,7 @@ namespace VisionClosed
             txtAngGain = new System.Windows.Forms.TextBox();
             txtAngOff = new System.Windows.Forms.TextBox();
             txtAngStep = new System.Windows.Forms.TextBox();
+            txtAngRej = new System.Windows.Forms.TextBox();
             tlpRoot = new System.Windows.Forms.TableLayoutPanel();
             lblIntro = new System.Windows.Forms.Label();
             tlpContent = new System.Windows.Forms.TableLayoutPanel();
@@ -84,6 +85,7 @@ namespace VisionClosed
             lblAngGain = new System.Windows.Forms.Label();
             lblAngOff = new System.Windows.Forms.Label();
             lblAngStep = new System.Windows.Forms.Label();
+            lblAngRej = new System.Windows.Forms.Label();
             flpButtons = new System.Windows.Forms.FlowLayoutPanel();
             btnOk = new System.Windows.Forms.Button();
             btnCancel = new System.Windows.Forms.Button();
@@ -240,7 +242,7 @@ namespace VisionClosed
             txtDeadX.Size = new System.Drawing.Size(241, 30);
             txtDeadX.TabIndex = 2;
             txtDeadX.TextAlign = System.Windows.Forms.HorizontalAlignment.Center;
-            tip.SetToolTip(txtDeadX, "X 轴死区：|X 偏差| 小于它就补 0，另一轴照补。0 = 关");
+            tip.SetToolTip(txtDeadX, "X 轴不补偿区：|X 偏差| 小于它就补 0（噪声范围内不修正，防机床来回抖），另一轴照补。0 = 关");
             // 
             // txtDeadY
             // 
@@ -250,7 +252,7 @@ namespace VisionClosed
             txtDeadY.Size = new System.Drawing.Size(241, 30);
             txtDeadY.TabIndex = 4;
             txtDeadY.TextAlign = System.Windows.Forms.HorizontalAlignment.Center;
-            tip.SetToolTip(txtDeadY, "Y 轴死区：|Y 偏差| 小于它就补 0，另一轴照补。0 = 关");
+            tip.SetToolTip(txtDeadY, "Y 轴不补偿区：|Y 偏差| 小于它就补 0（噪声范围内不修正，防机床来回抖），另一轴照补。0 = 关");
             // 
             // txtMaxStep
             // 
@@ -331,7 +333,7 @@ namespace VisionClosed
             txtAngDb.Size = new System.Drawing.Size(241, 30);
             txtAngDb.TabIndex = 2;
             txtAngDb.TextAlign = System.Windows.Forms.HorizontalAlignment.Center;
-            tip.SetToolTip(txtAngDb, "角度小于它就不修正，发 0");
+            tip.SetToolTip(txtAngDb, "角度不补偿区：角度小于它就不修正，发 0");
             // 
             // txtAngGain
             // 
@@ -352,9 +354,9 @@ namespace VisionClosed
             txtAngOff.TabIndex = 6;
             txtAngOff.TextAlign = System.Windows.Forms.HorizontalAlignment.Center;
             tip.SetToolTip(txtAngOff, "固定加在角度输出上消角度零偏");
-            // 
+            //
             // txtAngStep
-            // 
+            //
             txtAngStep.Dock = System.Windows.Forms.DockStyle.Fill;
             txtAngStep.Location = new System.Drawing.Point(470, 69);
             txtAngStep.Name = "txtAngStep";
@@ -362,6 +364,16 @@ namespace VisionClosed
             txtAngStep.TabIndex = 8;
             txtAngStep.TextAlign = System.Windows.Forms.HorizontalAlignment.Center;
             tip.SetToolTip(txtAngStep, "单次下发角度上限；0=不限");
+            //
+            // txtAngRej
+            //
+            txtAngRej.Dock = System.Windows.Forms.DockStyle.Fill;
+            txtAngRej.Location = new System.Drawing.Point(113, 183);
+            txtAngRej.Name = "txtAngRej";
+            txtAngRej.Size = new System.Drawing.Size(241, 30);
+            txtAngRej.TabIndex = 19;
+            txtAngRej.TextAlign = System.Windows.Forms.HorizontalAlignment.Center;
+            tip.SetToolTip(txtAngRej, "实测角度绝对值超过它，本帧角度不可信，不参与计算。0 = 不拦截");
             // 
             // tlpRoot
             // 
@@ -431,10 +443,10 @@ namespace VisionClosed
             tlpMethod.AutoSize = true;
             tlpMethod.AutoSizeMode = System.Windows.Forms.AutoSizeMode.GrowAndShrink;
             tlpMethod.ColumnCount = 4;
-                        tlpMethod.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 110F));
-            tlpMethod.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 247F));
-            tlpMethod.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 110F));
-            tlpMethod.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 247F));
+                        tlpMethod.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 160F));
+            tlpMethod.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 197F));
+            tlpMethod.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 160F));
+            tlpMethod.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 197F));
             tlpMethod.Controls.Add(lblMethod, 0, 0);
             tlpMethod.Controls.Add(cboMethod, 1, 0);
             tlpMethod.Controls.Add(lblMethodParam, 0, 1);
@@ -496,10 +508,10 @@ namespace VisionClosed
             tlpJudge.AutoSize = true;
             tlpJudge.AutoSizeMode = System.Windows.Forms.AutoSizeMode.GrowAndShrink;
             tlpJudge.ColumnCount = 4;
-                        tlpJudge.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 110F));
-            tlpJudge.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 247F));
-            tlpJudge.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 110F));
-            tlpJudge.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 247F));
+                        tlpJudge.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 160F));
+            tlpJudge.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 197F));
+            tlpJudge.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 160F));
+            tlpJudge.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 197F));
             tlpJudge.Controls.Add(lblBase, 0, 0);
             tlpJudge.Controls.Add(txtBase, 1, 0);
             tlpJudge.Controls.Add(lblRange, 2, 0);
@@ -518,16 +530,19 @@ namespace VisionClosed
             tlpJudge.Controls.Add(txtRejX, 1, 4);
             tlpJudge.Controls.Add(lblRejY, 2, 4);
             tlpJudge.Controls.Add(txtRejY, 3, 4);
+            tlpJudge.Controls.Add(lblAngRej, 0, 5);
+            tlpJudge.Controls.Add(txtAngRej, 1, 5);
             tlpJudge.Dock = System.Windows.Forms.DockStyle.Top;
             tlpJudge.Location = new System.Drawing.Point(3, 26);
             tlpJudge.Name = "tlpJudge";
-            tlpJudge.RowCount = 5;
+            tlpJudge.RowCount = 6;
             tlpJudge.RowStyles.Add(new System.Windows.Forms.RowStyle());
             tlpJudge.RowStyles.Add(new System.Windows.Forms.RowStyle());
             tlpJudge.RowStyles.Add(new System.Windows.Forms.RowStyle());
             tlpJudge.RowStyles.Add(new System.Windows.Forms.RowStyle());
             tlpJudge.RowStyles.Add(new System.Windows.Forms.RowStyle());
-            tlpJudge.Size = new System.Drawing.Size(714, 180);
+            tlpJudge.RowStyles.Add(new System.Windows.Forms.RowStyle());
+            tlpJudge.Size = new System.Drawing.Size(714, 216);
             tlpJudge.TabIndex = 0;
             // 
             // lblBase
@@ -618,10 +633,10 @@ namespace VisionClosed
             tlpOutput.AutoSize = true;
             tlpOutput.AutoSizeMode = System.Windows.Forms.AutoSizeMode.GrowAndShrink;
             tlpOutput.ColumnCount = 4;
-                        tlpOutput.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 110F));
-            tlpOutput.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 247F));
-            tlpOutput.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 110F));
-            tlpOutput.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 247F));
+                        tlpOutput.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 160F));
+            tlpOutput.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 197F));
+            tlpOutput.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 160F));
+            tlpOutput.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 197F));
             tlpOutput.Controls.Add(chkSend, 0, 0);
             tlpOutput.Controls.Add(lblDeadX, 0, 1);
             tlpOutput.Controls.Add(txtDeadX, 1, 1);
@@ -658,7 +673,7 @@ namespace VisionClosed
             lblDeadX.Name = "lblDeadX";
             lblDeadX.Size = new System.Drawing.Size(104, 36);
             lblDeadX.TabIndex = 1;
-            lblDeadX.Text = "死区 X";
+            lblDeadX.Text = "不补偿区 X";
             lblDeadX.TextAlign = System.Drawing.ContentAlignment.MiddleRight;
             // 
             // lblDeadY
@@ -668,7 +683,7 @@ namespace VisionClosed
             lblDeadY.Name = "lblDeadY";
             lblDeadY.Size = new System.Drawing.Size(104, 36);
             lblDeadY.TabIndex = 3;
-            lblDeadY.Text = "死区 Y";
+            lblDeadY.Text = "不补偿区 Y";
             lblDeadY.TextAlign = System.Drawing.ContentAlignment.MiddleRight;
             // 
             // lblMaxStep
@@ -749,10 +764,10 @@ namespace VisionClosed
             tlpAngle.AutoSize = true;
             tlpAngle.AutoSizeMode = System.Windows.Forms.AutoSizeMode.GrowAndShrink;
             tlpAngle.ColumnCount = 4;
-                        tlpAngle.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 110F));
-            tlpAngle.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 247F));
-            tlpAngle.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 110F));
-            tlpAngle.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 247F));
+                        tlpAngle.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 160F));
+            tlpAngle.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 197F));
+            tlpAngle.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 160F));
+            tlpAngle.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 197F));
             tlpAngle.Controls.Add(chkAngle, 0, 0);
             tlpAngle.Controls.Add(lblAngDb, 0, 1);
             tlpAngle.Controls.Add(txtAngDb, 1, 1);
@@ -779,7 +794,7 @@ namespace VisionClosed
             lblAngDb.Name = "lblAngDb";
             lblAngDb.Size = new System.Drawing.Size(104, 36);
             lblAngDb.TabIndex = 1;
-            lblAngDb.Text = "角度死区";
+            lblAngDb.Text = "不补偿区(角度)";
             lblAngDb.TextAlign = System.Drawing.ContentAlignment.MiddleRight;
             // 
             // lblAngGain
@@ -801,9 +816,9 @@ namespace VisionClosed
             lblAngOff.TabIndex = 5;
             lblAngOff.Text = "角度偏置";
             lblAngOff.TextAlign = System.Drawing.ContentAlignment.MiddleRight;
-            // 
+            //
             // lblAngStep
-            // 
+            //
             lblAngStep.Dock = System.Windows.Forms.DockStyle.Fill;
             lblAngStep.Location = new System.Drawing.Point(263, 66);
             lblAngStep.Name = "lblAngStep";
@@ -811,6 +826,16 @@ namespace VisionClosed
             lblAngStep.TabIndex = 7;
             lblAngStep.Text = "角度单步";
             lblAngStep.TextAlign = System.Drawing.ContentAlignment.MiddleRight;
+            //
+            // lblAngRej（放在「图表与判定」组里，与拦截阈值 X/Y 同块）
+            //
+            lblAngRej.Dock = System.Windows.Forms.DockStyle.Fill;
+            lblAngRej.Location = new System.Drawing.Point(3, 180);
+            lblAngRej.Name = "lblAngRej";
+            lblAngRej.Size = new System.Drawing.Size(104, 36);
+            lblAngRej.TabIndex = 18;
+            lblAngRej.Text = "拦截阈值(角度)";
+            lblAngRej.TextAlign = System.Drawing.ContentAlignment.MiddleRight;
             // 
             // flpButtons
             // 
@@ -849,7 +874,7 @@ namespace VisionClosed
             AutoScaleMode = System.Windows.Forms.AutoScaleMode.None;
             BackColor = System.Drawing.Color.White;
             CancelButton = btnCancel;
-            ClientSize = new System.Drawing.Size(756, 800);   //内容自然高 + 余量：加「拦截阈值 X/Y」一行后 +40
+            ClientSize = new System.Drawing.Size(756, 836);   //内容自然高 + 余量：拦截阈值 X/Y(角度)共两行
             Controls.Add(tlpRoot);
             FormBorderStyle = System.Windows.Forms.FormBorderStyle.FixedDialog;
             MaximizeBox = false;
@@ -939,10 +964,12 @@ namespace VisionClosed
         private System.Windows.Forms.Label lblAngGain;
         private System.Windows.Forms.Label lblAngOff;
         private System.Windows.Forms.Label lblAngStep;
+        private System.Windows.Forms.Label lblAngRej;
         private System.Windows.Forms.TextBox txtAngDb;
         private System.Windows.Forms.TextBox txtAngGain;
         private System.Windows.Forms.TextBox txtAngOff;
         private System.Windows.Forms.TextBox txtAngStep;
+        private System.Windows.Forms.TextBox txtAngRej;
         private System.Windows.Forms.FlowLayoutPanel flpButtons;
         private System.Windows.Forms.Button btnOk;
         private System.Windows.Forms.Button btnCancel;

@@ -38,6 +38,12 @@ namespace VisionClosed
             this.cboSuffix = new System.Windows.Forms.ComboBox();
             this.hintSuffix = new System.Windows.Forms.Label();
             this.chkStrict = new System.Windows.Forms.CheckBox();
+            this.capDec = new System.Windows.Forms.Label();
+            this.txtDecimals = new System.Windows.Forms.TextBox();
+            this.hintDec = new System.Windows.Forms.Label();
+            this.capEnder = new System.Windows.Forms.Label();
+            this.cboEnder = new System.Windows.Forms.ComboBox();
+            this.hintEnder = new System.Windows.Forms.Label();
             this.lblTry = new System.Windows.Forms.Label();
             this.txtSample = new System.Windows.Forms.TextBox();
             this.lblResult = new System.Windows.Forms.Label();
@@ -66,7 +72,7 @@ namespace VisionClosed
             this.tlpRoot.Padding = new System.Windows.Forms.Padding(16, 14, 16, 12);
             this.tlpRoot.RowCount = 6;
             this.tlpRoot.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 54F));
-            this.tlpRoot.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 184F));
+            this.tlpRoot.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 276F));
             this.tlpRoot.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 26F));
             this.tlpRoot.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 100F));
             this.tlpRoot.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 56F));
@@ -101,16 +107,24 @@ namespace VisionClosed
             this.tlpGrid.Controls.Add(this.cboSuffix, 1, 2);
             this.tlpGrid.Controls.Add(this.hintSuffix, 2, 2);
             this.tlpGrid.Controls.Add(this.chkStrict, 1, 3);
+            this.tlpGrid.Controls.Add(this.capDec, 0, 4);
+            this.tlpGrid.Controls.Add(this.txtDecimals, 1, 4);
+            this.tlpGrid.Controls.Add(this.hintDec, 2, 4);
+            this.tlpGrid.Controls.Add(this.capEnder, 0, 5);
+            this.tlpGrid.Controls.Add(this.cboEnder, 1, 5);
+            this.tlpGrid.Controls.Add(this.hintEnder, 2, 5);
             this.tlpGrid.Dock = System.Windows.Forms.DockStyle.Fill;
             this.tlpGrid.Location = new System.Drawing.Point(16, 68);
             this.tlpGrid.Margin = new System.Windows.Forms.Padding(0);
             this.tlpGrid.Name = "tlpGrid";
-            this.tlpGrid.RowCount = 4;
+            this.tlpGrid.RowCount = 6;
             this.tlpGrid.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 46F));
             this.tlpGrid.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 46F));
             this.tlpGrid.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 46F));
             this.tlpGrid.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 46F));
-            this.tlpGrid.Size = new System.Drawing.Size(648, 184);
+            this.tlpGrid.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 46F));
+            this.tlpGrid.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 46F));
+            this.tlpGrid.Size = new System.Drawing.Size(648, 276);
             this.tlpGrid.TabIndex = 1;
             this.tlpGrid.SetColumnSpan(this.chkStrict, 2);
             //
@@ -216,6 +230,69 @@ namespace VisionClosed
             this.chkStrict.Text = "严格模式：格式不符直接判失败，不自动兜底";
             this.chkStrict.UseVisualStyleBackColor = true;
             //
+            // capDec / capEnder（下发格式，参数名列右对齐）
+            //
+            this.capDec.Dock = System.Windows.Forms.DockStyle.Fill;
+            this.capDec.Location = new System.Drawing.Point(0, 184);
+            this.capDec.Margin = new System.Windows.Forms.Padding(0, 0, 8, 0);
+            this.capDec.Name = "capDec";
+            this.capDec.Size = new System.Drawing.Size(84, 46);
+            this.capDec.TabIndex = 10;
+            this.capDec.Text = "下发小数位";
+            this.capDec.TextAlign = System.Drawing.ContentAlignment.MiddleRight;
+            //
+            this.capEnder.Dock = System.Windows.Forms.DockStyle.Fill;
+            this.capEnder.Location = new System.Drawing.Point(0, 230);
+            this.capEnder.Margin = new System.Windows.Forms.Padding(0, 0, 8, 0);
+            this.capEnder.Name = "capEnder";
+            this.capEnder.Size = new System.Drawing.Size(84, 46);
+            this.capEnder.TabIndex = 13;
+            this.capEnder.Text = "下发结束符";
+            this.capEnder.TextAlign = System.Drawing.ContentAlignment.MiddleRight;
+            //
+            // txtDecimals
+            //
+            this.txtDecimals.Dock = System.Windows.Forms.DockStyle.Fill;
+            this.txtDecimals.Location = new System.Drawing.Point(92, 192);
+            this.txtDecimals.Margin = new System.Windows.Forms.Padding(0, 8, 10, 8);
+            this.txtDecimals.Name = "txtDecimals";
+            this.txtDecimals.Size = new System.Drawing.Size(275, 23);
+            this.txtDecimals.TabIndex = 11;
+            this.txtDecimals.TextAlign = System.Windows.Forms.HorizontalAlignment.Center;
+            //
+            // cboEnder
+            //
+            this.cboEnder.Dock = System.Windows.Forms.DockStyle.Fill;
+            this.cboEnder.DropDownStyle = System.Windows.Forms.ComboBoxStyle.DropDown;
+            this.cboEnder.Items.AddRange(new object[] { ";", "\\r\\n", "\\n", "（无）" });
+            this.cboEnder.Location = new System.Drawing.Point(92, 238);
+            this.cboEnder.Margin = new System.Windows.Forms.Padding(0, 6, 10, 6);
+            this.cboEnder.Name = "cboEnder";
+            this.cboEnder.Size = new System.Drawing.Size(275, 23);
+            this.cboEnder.TabIndex = 14;
+            //
+            // hintDec / hintEnder（灰色说明列）
+            //
+            this.hintDec.Dock = System.Windows.Forms.DockStyle.Fill;
+            this.hintDec.ForeColor = System.Drawing.Color.FromArgb(125, 125, 120);
+            this.hintDec.Location = new System.Drawing.Point(377, 184);
+            this.hintDec.Margin = new System.Windows.Forms.Padding(2, 0, 0, 0);
+            this.hintDec.Name = "hintDec";
+            this.hintDec.Size = new System.Drawing.Size(271, 46);
+            this.hintDec.TabIndex = 12;
+            this.hintDec.Text = "发给机械手臂的补偿值保留几位小数（0~6）";
+            this.hintDec.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
+            //
+            this.hintEnder.Dock = System.Windows.Forms.DockStyle.Fill;
+            this.hintEnder.ForeColor = System.Drawing.Color.FromArgb(125, 125, 120);
+            this.hintEnder.Location = new System.Drawing.Point(377, 230);
+            this.hintEnder.Margin = new System.Windows.Forms.Padding(2, 0, 0, 0);
+            this.hintEnder.Name = "hintEnder";
+            this.hintEnder.Size = new System.Drawing.Size(271, 46);
+            this.hintEnder.TabIndex = 15;
+            this.hintEnder.Text = "补偿报文结尾的字符，例如 ; ；选（无）就不加";
+            this.hintEnder.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
+            //
             // lblTry
             //
             this.lblTry.Dock = System.Windows.Forms.DockStyle.Fill;
@@ -295,7 +372,7 @@ namespace VisionClosed
             this.AcceptButton = this.btnOk;
             this.BackColor = System.Drawing.Color.White;
             this.CancelButton = this.btnCancel;
-            this.ClientSize = new System.Drawing.Size(680, 566);
+            this.ClientSize = new System.Drawing.Size(680, 658);
             this.Controls.Add(this.tlpRoot);
             this.Font = new System.Drawing.Font("微软雅黑", 9F);
             this.FormBorderStyle = System.Windows.Forms.FormBorderStyle.FixedDialog;
@@ -327,6 +404,12 @@ namespace VisionClosed
         private System.Windows.Forms.ComboBox cboSuffix;
         private System.Windows.Forms.Label hintSuffix;
         private System.Windows.Forms.CheckBox chkStrict;
+        private System.Windows.Forms.Label capDec;
+        private System.Windows.Forms.TextBox txtDecimals;
+        private System.Windows.Forms.Label hintDec;
+        private System.Windows.Forms.Label capEnder;
+        private System.Windows.Forms.ComboBox cboEnder;
+        private System.Windows.Forms.Label hintEnder;
         private System.Windows.Forms.Label lblTry;
         private System.Windows.Forms.TextBox txtSample;
         private System.Windows.Forms.Label lblResult;

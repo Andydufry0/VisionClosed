@@ -6,13 +6,13 @@ namespace VisionClosed
     /// <summary>二维点</summary>
     public struct Point2Df
     {
-        public float x;
-        public float y;
+        public float X;
+        public float Y;
 
         public Point2Df(float x, float y)
         {
-            this.x = x;
-            this.y = y;
+            X = x;
+            Y = y;
         }
     }
 
@@ -50,49 +50,78 @@ namespace VisionClosed
         /// <summary>当前补偿方法</summary>
         public CompMethod Method { get; set; } = CompMethod.ExpSmoothing;
 
+        // ── 带校验的属性：赋值时自动 Clamp，防止外部写入非法值 ──
+
+        private double _smoothAlpha = 0.3;
         /// <summary>平滑系数 α（0.1-1.0），越大越跟手，越小越平滑</summary>
-        public double SmoothAlpha = 0.3;
+        public double SmoothAlpha { get { return _smoothAlpha; } set { _smoothAlpha = MathUtils.Clamp(value, 0.1, 1.0); } }
 
+        private double _limitRadius = 50.0;
         /// <summary>限幅半径：到原点距离超过它的突变点剔除；限幅平均还拿它做相邻跳变阈值</summary>
-        public double LimitRadius = 50.0;
+        public double LimitRadius { get { return _limitRadius; } set { _limitRadius = MathUtils.Clamp(value, 1.0, AppConstants.MaxParameterValue); } }
 
+        private double _deadbandX;
         /// <summary>X 向死区：|X 偏差| ≤ 它就不补 X（该轴输出 0），避免追着噪声来回补。0 = 关</summary>
-        public double DeadbandX;
+        public double DeadbandX { get { return _deadbandX; } set { _deadbandX = MathUtils.Clamp(value, 0.0, AppConstants.MaxParameterValue); } }
 
+        private double _deadbandY;
         /// <summary>Y 向死区：同上，只管 Y 轴；两轴噪声水平不同就分别设。0 = 关</summary>
-        public double DeadbandY;
+        public double DeadbandY { get { return _deadbandY; } set { _deadbandY = MathUtils.Clamp(value, 0.0, AppConstants.MaxParameterValue); } }
 
-        /// <summary>补偿系数：输出 = 偏差 × 系数，X、Y 各自独立。小于 1 相当于阻尼，抑制过冲。1 = 不缩放</summary>
-        public double GainX = 1.0;
-        public double GainY = 1.0;
+        private double _gainX = 1.0;
+        /// <summary>补偿系数 X：输出 = 偏差 × 系数。小于 1 相当于阻尼，抑制过冲。1 = 不缩放</summary>
+        public double GainX { get { return _gainX; } set { _gainX = MathUtils.Clamp(value, 0.2, 1.0); } }
 
+        private double _gainY = 1.0;
+        /// <summary>补偿系数 Y：同 GainX</summary>
+        public double GainY { get { return _gainY; } set { _gainY = MathUtils.Clamp(value, 0.2, 1.0); } }
+
+        private double _maxStep;
         /// <summary>单步上限：单次补偿向量的模长上限，防止一次补过冲。0 = 不限</summary>
-        public double MaxStep;
+        public double MaxStep { get { return _maxStep; } set { _maxStep = MathUtils.Clamp(value, 0.0, AppConstants.MaxParameterValue); } }
 
+        private double _rejectX;
         /// <summary>
-        /// 拦截阈值（mm，X/Y 各一个）：偏移量绝对值超过本轴阈值，判定为定位失败/野值，
-        /// 该帧本点位整路不接入计算（不进窗口、不打点、不计 OK/NG、本路下发 0）。
-        /// 任一轴超出即整点拦截；某轴填 0 = 该轴不拦截。
+        /// 拦截阈值 X（mm）：|偏移x| 超过它，该帧本点位整路不接入计算。0 = 该轴不拦截
         /// </summary>
-        public double RejectX;
-        public double RejectY;
+        public double RejectX { get { return _rejectX; } set { _rejectX = MathUtils.Clamp(value, 0.0, AppConstants.MaxParameterValue); } }
 
-        /// <summary>附加偏置：限幅之后直接加到下发值上的固定修正，用来消除标定残留的零点偏差。不受单步限幅约束</summary>
-        public double OffsetX;
-        public double OffsetY;
+        private double _rejectY;
+        /// <summary>拦截阈值 Y（mm）：同 RejectX</summary>
+        public double RejectY { get { return _rejectY; } set { _rejectY = MathUtils.Clamp(value, 0.0, AppConstants.MaxParameterValue); } }
 
-        // ── 角度通道独立参数（不再借用 X 的出口参数，等角度通道单独标定后各自调）──
+        private double _offsetX;
+        /// <summary>附加偏置 X：限幅之后直接加到下发值上的固定修正。不受单步限幅约束</summary>
+        public double OffsetX { get { return _offsetX; } set { _offsetX = MathUtils.Clamp(value, -AppConstants.MaxParameterValue, AppConstants.MaxParameterValue); } }
+
+        private double _offsetY;
+        /// <summary>附加偏置 Y：同 OffsetX</summary>
+        public double OffsetY { get { return _offsetY; } set { _offsetY = MathUtils.Clamp(value, -AppConstants.MaxParameterValue, AppConstants.MaxParameterValue); } }
+
+        // ── 角度通道独立参数 ──
+
+        private double _angleDeadband;
         /// <summary>角度死区：滤波后角度偏差的绝对值 ≤ 它就不修正（输出 0）。0 = 关</summary>
-        public double AngleDeadband;
+        public double AngleDeadband { get { return _angleDeadband; } set { _angleDeadband = MathUtils.Clamp(value, 0.0, AppConstants.MaxParameterValue); } }
 
+        private double _angleGain = 1.0;
         /// <summary>角度系数：角度输出 = 角度偏差 × 它</summary>
-        public double AngleGain = 1.0;
+        public double AngleGain { get { return _angleGain; } set { _angleGain = MathUtils.Clamp(value, 0.2, 1.0); } }
 
+        private double _angleOffset;
         /// <summary>角度附加偏置：直接加在角度输出上的固定修正，不受角度单步限幅约束</summary>
-        public double AngleOffset;
+        public double AngleOffset { get { return _angleOffset; } set { _angleOffset = MathUtils.Clamp(value, -AppConstants.MaxParameterValue, AppConstants.MaxParameterValue); } }
 
+        private double _angleMaxStep;
         /// <summary>角度单步上限：单次角度输出的绝对值上限。0 = 不限</summary>
-        public double AngleMaxStep;
+        public double AngleMaxStep { get { return _angleMaxStep; } set { _angleMaxStep = MathUtils.Clamp(value, 0.0, AppConstants.MaxParameterValue); } }
+
+        private double _angleReject;
+        /// <summary>
+        /// 拦截阈值（角度）：|实测角度| 超过它，判定本帧角度不可信（定位失败/野值），
+        /// 该帧本点位角度按 NG 占位进批（占批次名额、批内剔除不参与计算，与 XY 判定联动同口径）。0 = 不拦截
+        /// </summary>
+        public double AngleReject { get { return _angleReject; } set { _angleReject = MathUtils.Clamp(value, 0.0, AppConstants.MaxParameterValue); } }
 
         /// <summary>方向反转：输出取 −偏差。机床要「修正量」而不是「偏差」时必须打开</summary>
         public bool Invert;
@@ -179,16 +208,8 @@ namespace VisionClosed
             LastAngleSuppressed = false;
             LastAngleInDeadband = false;
 
-            // 统一前置：踢掉异常点。两类剔除——判定联动的 NG 占位（NaN）、突变野值（超限幅半径）
-            _angleClean.Clear();
-            double limit = LimitRadius > 0 ? LimitRadius : double.MaxValue;
-            for (int i = 0; i < window.Count; i++)
-            {
-                double av = window[i];
-                if (double.IsNaN(av)) continue;
-                if (Math.Abs(av) > limit) continue;
-                _angleClean.Add(av);
-            }
+            // 统一前置：踢掉异常点
+            FilterScalarOutliers(window, _angleClean, LimitRadius);
 
             // 一个可用样本都没有：保持上一角度输出
             if (_angleClean.Count == 0)
@@ -217,28 +238,60 @@ namespace VisionClosed
             _lastAngleFiltered = raw;
             _lastAngleFilteredValid = true;
 
-            // 死区：角度偏差小到没有工艺意义，本批角度输出 0（与 X/Y 同语义：明确不修正）
-            if (AngleDeadband > 0 && Math.Abs(raw) <= AngleDeadband)
-            {
-                LastAngleInDeadband = true;
-                _lastAngleOut = AngleOffset;
-                _lastAngleValid = true;
-                return _lastAngleOut;
-            }
-
-            double a = raw * AngleGain;
-            if (Invert) a = -a;
-
-            // 单步限幅：角度按幅值等比缩放
-            if (AngleMaxStep > 0 && Math.Abs(a) > AngleMaxStep)
-                a = Math.Sign(a) * AngleMaxStep;
-
-            // 附加偏置：与 X/Y 同出口
-            a += AngleOffset;
+            // 使用公共输出管线
+            double a = ApplyScalarPipeline(raw, AngleDeadband, AngleGain, AngleMaxStep, AngleOffset, out bool inDeadband);
+            LastAngleInDeadband = inDeadband;
 
             _lastAngleOut = a;
             _lastAngleValid = true;
             return a;
+        }
+
+        /// <summary>
+        /// 标量输出管线：死区 → 增益 → 反向 → 单步限幅 → 偏置。
+        /// 角度通道专用（XY 通道有向量逻辑，不走这里）。
+        /// </summary>
+        private double ApplyScalarPipeline(double raw, double deadband, double gain,
+            double maxStep, double offset, out bool inDeadband)
+        {
+            inDeadband = false;
+
+            // 死区
+            if (deadband > 0 && Math.Abs(raw) <= deadband)
+            {
+                inDeadband = true;
+                return offset; // 死区内只输出偏置
+            }
+
+            // 增益
+            double result = raw * gain;
+
+            // 反向
+            if (Invert) result = -result;
+
+            // 单步限幅
+            if (maxStep > 0 && Math.Abs(result) > maxStep)
+                result = Math.Sign(result) * maxStep;
+
+            // 偏置
+            result += offset;
+
+            return result;
+        }
+
+        /// <summary>
+        /// 过滤标量窗口中的异常值：移除 NaN 和超过限幅半径的值。
+        /// </summary>
+        private void FilterScalarOutliers(List<double> window, List<double> clean, double limit)
+        {
+            clean.Clear();
+            for (int i = 0; i < window.Count; i++)
+            {
+                double v = window[i];
+                if (double.IsNaN(v)) continue;
+                if (Math.Abs(v) > limit) continue;
+                clean.Add(v);
+            }
         }
 
         private Point2Df Compute(List<Point2Df> window)
@@ -251,7 +304,7 @@ namespace VisionClosed
             double limit2 = LimitRadius > 0 ? LimitRadius * LimitRadius : double.MaxValue;
             for (int i = 0; i < window.Count; i++)
             {
-                double x = window[i].x, y = window[i].y;
+                double x = window[i].X, y = window[i].Y;
                 double d2 = x * x + y * y;
                 if (d2 > limit2) continue;
                 _clean.Add(window[i]);
@@ -287,8 +340,8 @@ namespace VisionClosed
 
             // 死区：X、Y 各自独立判（两轴噪声通常不一样，用合成模长会互相牵连）
             // 两轴都进死区 → 本批不做动态修正，只发固定偏置；单轴进死区 → 该轴补 0，另一轴照补
-            bool dbX = DeadbandX > 0 && Math.Abs(raw.x) <= DeadbandX;
-            bool dbY = DeadbandY > 0 && Math.Abs(raw.y) <= DeadbandY;
+            bool dbX = DeadbandX > 0 && Math.Abs(raw.X) <= DeadbandX;
+            bool dbY = DeadbandY > 0 && Math.Abs(raw.Y) <= DeadbandY;
             if (dbX && dbY)
             {
                 LastInDeadband = true;
@@ -297,8 +350,8 @@ namespace VisionClosed
                 return _lastOut;
             }
 
-            double gx = (dbX ? 0 : raw.x) * GainX;
-            double gy = (dbY ? 0 : raw.y) * GainY;
+            double gx = (dbX ? 0 : raw.X) * GainX;
+            double gy = (dbY ? 0 : raw.Y) * GainY;
             if (Invert) { gx = -gx; gy = -gy; }
 
             // 单步限幅：按向量模长等比缩放，方向不变；只限动态补偿，附加偏置不受限

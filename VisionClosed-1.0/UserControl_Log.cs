@@ -25,7 +25,7 @@ namespace VisionClosed
 
         public UserControl_Log()
         {
-            _logPath = "./Data/Log.log";
+            _logPath = System.IO.Path.Combine(AppContext.BaseDirectory, "Data", "Log.log");
             InitializeComponent();
             this.Dock = DockStyle.Fill;
             richTextBox1.ForeColor = LogForeColor;

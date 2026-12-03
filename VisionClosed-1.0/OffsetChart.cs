@@ -577,10 +577,7 @@ namespace VisionClosed
             g.DrawString(label, CaptionFont, CompTextBrush, tx, ty);
         }
 
-        private static double Clamp(double v, double lo, double hi)
-        {
-            return v < lo ? lo : (v > hi ? hi : v);
-        }
+        private static double Clamp(double v, double lo, double hi) => MathUtils.Clamp(v, lo, hi);
 
         /// <summary>淡化表的最大年龄下标（= 散点显示窗口长度）</summary>
         private const int MaxAge = ScatterShown;
