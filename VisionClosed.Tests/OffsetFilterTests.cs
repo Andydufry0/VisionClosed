@@ -368,6 +368,55 @@ namespace VisionClosed.Tests
             Assert.False(filter.LastAngleSuppressed);
         }
 
+        // ── NG 占位（2026-12-08 用户口径：NG 点计计数、不参与计算）──
+
+        [Fact]
+        public void TryAdd_InvalidPoint_ExcludedFromAverage()
+        {
+            var filter = new OffsetFilter();
+            filter.GainX = 1.0;
+            filter.GainY = 1.0;
+
+            filter.TryAdd(new Point2Df(10f, 20f), valid: true, windowSize: 3, out _);
+            filter.TryAdd(new Point2Df(10f, 20f), valid: false, windowSize: 3, out _);   //NG 占位
+            bool result = filter.TryAdd(new Point2Df(10f, 20f), valid: true, windowSize: 3, out var comp);
+
+            Assert.True(result);
+            // NG 点被剔除，均值只用两个有效点 (10,20)
+            Assert.Equal(10f, comp.X, 3);
+            Assert.Equal(20f, comp.Y, 3);
+        }
+
+        [Fact]
+        public void TryAdd_AllInvalid_KeepsLastOutputAndSuppresses()
+        {
+            var filter = new OffsetFilter();
+            filter.GainX = 1.0;
+            filter.GainY = 1.0;
+
+            // 第一批：两个有效点，攒满算出 (4,8)
+            filter.TryAdd(new Point2Df(4f, 8f), valid: true, windowSize: 2, out _);
+            filter.TryAdd(new Point2Df(4f, 8f), valid: true, windowSize: 2, out var first);
+
+            // 第二批：两个全是 NG 占位
+            filter.TryAdd(new Point2Df(100f, 200f), valid: false, windowSize: 2, out _);
+            bool result = filter.TryAdd(new Point2Df(100f, 200f), valid: false, windowSize: 2, out var comp);
+
+            // 整批全是 NG：保持上一输出并抑制下发
+            Assert.True(result);
+            Assert.Equal(first.X, comp.X, 3);
+            Assert.Equal(first.Y, comp.Y, 3);
+            Assert.True(filter.LastSuppressed);
+        }
+
+        [Fact]
+        public void TryAdd_PendingCountsPlaceholderFrames()
+        {
+            var filter = new OffsetFilter();
+            filter.TryAdd(new Point2Df(1f, 1f), valid: false, windowSize: 3, out _);
+            Assert.Equal(1, filter.Pending);   //占位帧照常占批次名额
+        }
+
         // ── 四种补偿方法 ──
 
         [Theory]

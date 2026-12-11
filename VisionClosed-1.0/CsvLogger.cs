@@ -48,6 +48,8 @@ namespace VisionClosed
         private bool _disposed;
         private int _pending;
         private DateTime _lastFlush;
+        private string _logDir;         //日志目录（跨天自动切文件用）
+        private DateTime _curDate;      //当前写入文件对应的日期
 
         /// <summary>是否正在记录</summary>
         public bool IsLogging { get; private set; }
@@ -109,8 +111,11 @@ namespace VisionClosed
             return n;
         }
 
-        /// <summary>开始记录到指定文件。文件已存在则追加，否则新建并写表头。</summary>
-        public void Start(string filePath)
+        /// <summary>
+        /// 开始记录到指定目录（文件名按当天日期 offset_log_yyyyMMdd.csv）。
+        /// 运行中跨天会自动关闭旧文件、切到新日期的文件继续写。
+        /// </summary>
+        public void Start(string logDir)
         {
             lock (_lock)
             {
@@ -118,35 +123,47 @@ namespace VisionClosed
                 Stop();
                 LastError = null;
 
-                if (string.IsNullOrEmpty(filePath))
-                    throw new ArgumentException("文件路径不能为空", nameof(filePath));
+                if (string.IsNullOrEmpty(logDir))
+                    throw new ArgumentException("日志目录不能为空", nameof(logDir));
+                if (!Directory.Exists(logDir)) Directory.CreateDirectory(logDir);
 
-                bool needHeader = true;
-
-                if (File.Exists(filePath))
-                {
-                    // 同一天多次启动会追加到同一个文件。表头不一致说明是旧版格式，
-                    // 直接追加会让同文件里出现两种列数，Excel 里整列错位，
-                    // 所以把旧文件改名留档，本次重新建一个干净的。
-                    string firstLine = ReadFirstLine(filePath);
-                    if (firstLine == null || firstLine == Header)
-                    {
-                        needHeader = firstLine == null;      //空文件要补表头
-                    }
-                    else
-                    {
-                        //表头不一致 = 旧版格式，改名留档，本次重新建干净文件
-                        RotateLegacy(filePath);
-                    }
-                }
-
-                _writer = new StreamWriter(filePath, true, Encoding.UTF8);
-                if (needHeader) _writer.WriteLine(Header);
-
-                _pending = 0;
-                _lastFlush = DateTime.Now;
-                IsLogging = true;
+                _logDir = logDir;
+                OpenForDate(DateTime.Now.Date);
             }
+        }
+
+        /// <summary>打开某一天的日志文件（已存在则追加，旧版格式改名留档）。调用方需持有 _lock。</summary>
+        private void OpenForDate(DateTime date)
+        {
+            string filePath = Path.Combine(_logDir,
+                string.Format("offset_log_{0:yyyyMMdd}.csv", date));
+
+            bool needHeader = true;
+
+            if (File.Exists(filePath))
+            {
+                // 同一天多次启动会追加到同一个文件。表头不一致说明是旧版格式，
+                // 直接追加会让同文件里出现两种列数，Excel 里整列错位，
+                // 所以把旧文件改名留档，本次重新建一个干净的。
+                string firstLine = ReadFirstLine(filePath);
+                if (firstLine == null || firstLine == Header)
+                {
+                    needHeader = firstLine == null;      //空文件要补表头
+                }
+                else
+                {
+                    //表头不一致 = 旧版格式，改名留档，本次重新建干净文件
+                    RotateLegacy(filePath);
+                }
+            }
+
+            _writer = new StreamWriter(filePath, true, Encoding.UTF8);
+            if (needHeader) _writer.WriteLine(Header);
+
+            _curDate = date;
+            _pending = 0;
+            _lastFlush = DateTime.Now;
+            IsLogging = true;
         }
 
         /// <summary>一帧只写一行：报文原格式 + 判定；算出补偿时行尾追加补偿值和算法名（没算出的点留空）。</summary>
@@ -161,6 +178,17 @@ namespace VisionClosed
                 try
                 {
                     DateTime now = DateTime.Now;
+
+                    //跨天自动切文件：先刷净并关掉昨天的，再按新日期开新文件写表头。
+                    //开新文件失败（盘满等）就地停记录并留下原因，与写失败同一套保护。
+                    if (now.Date != _curDate)
+                    {
+                        try { _writer.Flush(); } catch (Exception ex) { ErrorLog.RecordLite("CsvLogger.Rollover.Flush", ex.Message); }
+                        try { _writer.Dispose(); } catch (Exception ex) { ErrorLog.RecordLite("CsvLogger.Rollover.Dispose", ex.Message); }
+                        _writer = null;
+                        OpenForDate(now.Date);
+                    }
+
                     var inv = System.Globalization.CultureInfo.InvariantCulture;
                     string x2 = row.HasPoint2 ? row.X2.ToString("F3", inv) : "";
                     string y2 = row.HasPoint2 ? row.Y2.ToString("F3", inv) : "";

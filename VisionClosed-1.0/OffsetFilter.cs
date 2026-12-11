@@ -168,13 +168,23 @@ namespace VisionClosed
             LastAngleInDeadband = false;
         }
 
-        /// <summary>送一个偏差值，攒满 windowSize 个返回 true 并给出补偿值。</summary>
+        /// <summary>送一个偏差值，攒满 windowSize 个返回 true 并给出补偿值（默认按有效点处理，兼容旧调用）。</summary>
         public bool TryAdd(Point2Df offset, int windowSize, out Point2Df comp)
+        {
+            return TryAdd(offset, true, windowSize, out comp);
+        }
+
+        /// <summary>
+        /// 送一个偏差值，攒满 windowSize 个返回 true 并给出补偿值。
+        /// 判定联动：valid=false（XY 判 NG）的帧用 NaN 占位——帧照常占批次名额，保证与角度批次
+        /// 同一帧完成；批内剔除不参与计算（NG 点数照记，只是不污染补偿值）。
+        /// </summary>
+        public bool TryAdd(Point2Df offset, bool valid, int windowSize, out Point2Df comp)
         {
             comp = new Point2Df(0f, 0f);
             if (windowSize < 2) windowSize = 2;
 
-            _window.Add(offset);
+            _window.Add(valid ? offset : new Point2Df(float.NaN, float.NaN));
             if (_window.Count < windowSize) return false;
 
             comp = Compute(_window);
@@ -305,6 +315,7 @@ namespace VisionClosed
             for (int i = 0; i < window.Count; i++)
             {
                 double x = window[i].X, y = window[i].Y;
+                if (float.IsNaN(window[i].X) || float.IsNaN(window[i].Y)) continue;   //NG 占位帧，剔除
                 double d2 = x * x + y * y;
                 if (d2 > limit2) continue;
                 _clean.Add(window[i]);

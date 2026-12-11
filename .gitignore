@@ -36,3 +36,6 @@ X3483*.xlsm
 # 调试截图（VC_SHOT 临时产物）
 test_*.png
 test_*.png.txt
+
+# 本地测试数据目录
+huaxianTestData/

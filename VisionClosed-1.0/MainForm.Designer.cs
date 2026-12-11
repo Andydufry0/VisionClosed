@@ -198,7 +198,7 @@
             // 
             // toggleSwitch1
             // 
-            toggleSwitch1.Checked = true;
+            toggleSwitch1.Checked = false;
             toggleSwitch1.Dock = System.Windows.Forms.DockStyle.Fill;
             toggleSwitch1.Font = new System.Drawing.Font("微软雅黑", 8.5F);
             toggleSwitch1.Location = new System.Drawing.Point(1634, 5);
@@ -207,6 +207,7 @@
             toggleSwitch1.Size = new System.Drawing.Size(132, 38);
             toggleSwitch1.TabIndex = 2;
             toggleSwitch1.Text = "演示模式";
+            toggleSwitch1.Visible = false;
             // 
             // tlpDual
             // 

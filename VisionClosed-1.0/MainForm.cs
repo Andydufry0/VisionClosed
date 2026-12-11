@@ -318,9 +318,14 @@ namespace VisionClosed
                 double baseOff = _pts[i].BaseOffset;
                 pt[i] = new Point2Df((float)(rx - baseOff), (float)(ry - baseOff));
 
+                // OK/NG 判定提前算：按相机原始值落 X/Y 上下限判（无论后面拦不拦截，
+                // 计数都要按范围来——是否 NG 只看范围，拦截只管不参与计算）
+                inRange[i] = _pts[i].InXyRange(rx, ry);
+
                 // 拦截：X 或 Y 任一轴的偏移量绝对值超过本点位对应阈值，判为定位失败/野值，
                 // 本路本帧整体跳过。不进补偿窗口、不进角度批（该点位两批仍严格对齐）、
-                // 图表不打点、不计 OK/NG、ready 保持 false 使本路下发 0（另一路照常补）。
+                // ready 保持 false 使本路下发 0（另一路照常补）。
+                // 计数不受拦截影响：是否 NG 只按 X/Y 范围判（2026-12-08 用户口径）。
                 // 不写这里的数据永远污染不了均值/σ。
                 double rejX = _pts[i].Filter.RejectX;
                 double rejY = _pts[i].Filter.RejectY;
@@ -347,15 +352,16 @@ namespace VisionClosed
                     continue;
                 }
 
-                // 采样数量、基准、判定范围都是分点位的，各用各的
-                ready[i] = _pts[i].Filter.TryAdd(pt[i], _pts[i].Samples, out comp[i]);
+                // 采样数量、判定范围都是分点位的，各用各的。
+                // NG 点计入 NG 点数但不参与补偿计算——NaN 占位进批（批次与角度严格对齐，
+                // 同一帧完成），批内剔除不污染补偿值
+                ready[i] = _pts[i].Filter.TryAdd(pt[i], inRange[i], _pts[i].Samples, out comp[i]);
                 _pts[i].Data.Add(pt[i].X, pt[i].Y);
                 if (ready[i]) _pts[i].Data.AddAverage(comp[i].X, comp[i].Y);
 
                 // 角度补偿：实测角度进各自点位的角度通道，与 X/Y 同批同方法算出。
                 // 判定联动：XY 判 NG 的帧角度不可信——帧仍占批次名额（与 XY 批次同一帧完成、严格对齐），
                 // 批内按 NaN 占位剔除不参与计算；整批全是 NG 时角度保持上一输出且不下发。
-                inRange[i] = _pts[i].InXyRange(rx, ry);   //OK/NG 按相机原始值落 X/Y 上下限判
                 // 角度同口径：|角度| ≥ 999 / 非数字视为没测到，按占位进批（批次仍与 XY 对齐，批内剔除不参与计算）
                 // 角度拦截阈值：实测角度绝对值超过它，本帧角度不可信，按 NG 占位进批（批次仍对齐，批内剔除）
                 float av = i == 0 ? f.A1 : f.A2;
@@ -380,13 +386,13 @@ namespace VisionClosed
 
             LogCsv(f, pt, comp, ready, inRange, rejected);
 
-            // 计数分点位各记各的：只按本点位弹窗里配的 X/Y 范围判（原始值落框内=OK、出框=NG）。
+            // 计数分点位各记各的：OK/NG 只按本点位弹窗里配的 X/Y 范围判（原始值落框内=OK、出框=NG）。
+            // 拦截帧同样按范围计数——拦截只代表不参与补偿计算，不代表 NG（2026-12-08 用户口径）。
             // 报文标志 1/2 不参与判定（2026-11-18 用户口径：以本地范围为准）；标志 3（无产品）仍整帧丢弃。
             for (int i = 0; i < PointCount; i++)
             {
                 if (i == 1 && !f.HasPoint2) continue;
-                if (rejected[i]) continue;      //被拦截的帧不记 OK/NG，只记拦截次数
-                _pts[i].AddCount(inRange[i]);
+                _pts[i].AddCount(inRange[i]);   //是否 NG 只看范围，拦截帧照判
             }
 
             UpdateLabels(f, pt, comp, ready, rejected);
@@ -394,13 +400,14 @@ namespace VisionClosed
 
         private void LogCsv(VisionFrame f, Point2Df[] pt, Point2Df[] comp, bool[] ready, bool[] inRange, bool[] rejected)
         {
-            // 判定：只按各点位弹窗里配的 X/Y 范围本地判（出范围即 NG）。
+            // 判定：只按各点位弹窗里配的 X/Y 范围本地判（出范围即 NG），拦截不改变判定——
+            // 是否 NG 只看范围（2026-12-08 用户口径）；拦截列另记 P1/P2 供区分。
             // 报文标志 1/2 不参与（2026-11-18 用户口径）；两点位都要求：任一路出范围整行记 NG；
             // 报文没带点位 2 时只看点位 1。
-            // 被拦截的点位本帧不参与判定（既不是 OK 也不是 NG），两路都被拦截时判定列留空。
-            bool judge1 = f.HasPoint2 && !rejected[1];
-            bool hasJudge = !rejected[0] || judge1;
-            bool ok = (rejected[0] || inRange[0]) && (!judge1 || inRange[1]);
+            bool ok1 = inRange[0];
+            bool ok2 = f.HasPoint2 && inRange[1];
+            bool hasJudge = true;
+            bool ok = ok1 && ok2;
 
             string rejectText = "";
             if (rejected[0]) rejectText = "P1";
@@ -531,8 +538,7 @@ namespace VisionClosed
                 if (free >= 0 && free < LogFreeWarnMB)
                     LogUi("日志磁盘剩余 " + free + " MB（低于 " + LogFreeWarnMB + " MB），请清理 " + logDir, Color.Red);
 
-                string fileName = string.Format("offset_log_{0:yyyyMMdd}.csv", DateTime.Now);
-                _csvLogger.Start(Path.Combine(logDir, fileName));
+                _csvLogger.Start(logDir);   //文件名按当天日期由 CsvLogger 内部生成，跨天自动切新文件
             }
             catch (Exception ex)
             {
@@ -563,7 +569,8 @@ namespace VisionClosed
             if (kv.Count == 0) return;
 
             string mv;
-            if (kv.TryGetValue(KDemo, out mv)) toggleSwitch1.Checked = mv != "0";
+            //演示开关严格跟随配置：只有明确写 "1" 才算开；键缺失、空值、脏数据一律默认关，绝不强制打开
+            if (kv.TryGetValue(KDemo, out mv)) toggleSwitch1.Checked = mv == "1";
 
             if (kv.TryGetValue(KXPrefix, out mv)) _recvPrefix = mv;
             if (kv.TryGetValue(KSep, out mv)) _recvSepText = mv;
